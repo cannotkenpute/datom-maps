@@ -1,0 +1,9 @@
+# Category pills integration
+
+The enhancement reads the existing `#fCat` options, including options added after fetch. It keeps the original select available and dispatches its existing bubbling `change` event when a pill changes the value; the host's existing Jolt handler remains responsible for filtering. No category list is bundled.
+
+Integrate without editing the upstream HTML file: in `serve.py`, add `category-pills.js` and `category-pills.css` to `ASSETS`, then inject `<link rel="stylesheet" href="/maps/category-pills.css">` before `</head>` and `<script src="/maps/category-pills.js" defer></script>` before `</head>` into `html` **before** `page = html.encode()` and before deriving `mobile_html`. This makes both desktop and mobile pages load the assets. Ensure the stylesheet loads after the mobile `field-guide.css` if style conflicts appear; both use the same insertion point under the present transformation. No modification to filtering or option creation is needed. If an external integration changes selection by assigning `option.selected` rather than `select.value`, it must dispatch `change`.
+
+The enhancement inserts itself after `.search-wrap`. It does not hide `#fCat`, because the mobile Filters control focuses it and the existing select remains an accessible fallback. Reset code that assigns `select.value` without an event is reflected in the pills; the reset's existing call to `applyFilters()` remains responsible for the search.
+
+Browser fixture: serve the project directory with `python3 -m http.server 18943 --bind 127.0.0.1`, open `/public/category-pills-test.html`, and add test options through developer tools. The fixture intentionally contains only the default option; real categories come from the app. Use the original app and inspect `/api/search` to verify the Jolt request after integration.

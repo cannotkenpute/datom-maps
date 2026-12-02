@@ -1,0 +1,50 @@
+/* Google-Maps-inspired review card inside a Leaflet popup. */
+.leaflet-popup-content { max-height: min(62vh, 520px); overflow-y: auto; }
+.jolt-contributions { border-top: 1px solid #e8eaed; margin-top: 14px; padding-top: 12px; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #1f1f1f; }
+
+.jolt-contributions .jc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.jolt-contributions .jc-title { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.2; }
+
+.jolt-contributions .jc-summary { display: flex; align-items: center; gap: 6px; }
+.jolt-contributions .jc-score-num { font-size: 24px; font-weight: 600; color: #1f1f1f; line-height: 1; }
+.jolt-contributions .jc-score-meta { display: flex; flex-direction: column; align-items: flex-start; }
+.jolt-contributions .jc-score-stars { color: #fbbc04; font-size: 15px; letter-spacing: 1px; }
+.jolt-contributions .jc-score-count { color: #5f6368; font-size: 12px; }
+
+.jolt-contributions .jc-rate-btn { flex: none; border: 1px solid #1a73e8; color: #1a73e8; background: #fff; border-radius: 18px; padding: 6px 14px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.jolt-contributions .jc-rate-btn:hover { background: #f1f8ff; }
+.jolt-contributions .jc-rate-btn:disabled { color: #5f6368; border-color: #dadce0; cursor: default; background: #fff; }
+
+.jolt-contributions .jc-section-label { font-size: 12px; font-weight: 500; color: #5f6368; text-transform: uppercase; letter-spacing: .05em; margin: 12px 0 6px; }
+
+.jolt-contributions .jc-gallery { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.jolt-contributions .jc-gallery img { width: 76px; height: 76px; object-fit: cover; border-radius: 10px; flex: 0 0 auto; }
+
+.jolt-contributions .jc-empty { margin: 4px 0; color: #5f6368; font-size: 13px; }
+.jolt-contributions .jc-empty-review { margin: 4px 0 2px; }
+.jolt-contributions .jc-empty-btn { border: none; background: none; color: #1a73e8; font-size: 13px; font-weight: 500; padding: 0; cursor: pointer; }
+
+.jolt-contributions .jc-review { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid #f1f3f4; }
+.jolt-contributions .jc-avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.jolt-contributions .jc-review-body { min-width: 0; }
+.jolt-contributions .jc-review-top { display: flex; align-items: baseline; gap: 8px; }
+.jolt-contributions .jc-review-name { font-size: 13px; font-weight: 500; }
+.jolt-contributions .jc-review-time { font-size: 12px; color: #5f6368; }
+.jolt-contributions .jc-review-stars { color: #fbbc04; font-size: 14px; letter-spacing: 1px; margin: 2px 0; }
+.jolt-contributions .jc-review-text { margin: 3px 0 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.jolt-contributions .jc-form { border-top: 1px solid #e8eaed; margin-top: 12px; padding-top: 12px; }
+.jolt-contributions .jc-form-prompt { font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+.jolt-contributions .jc-star-input { display: flex; gap: 4px; }
+.jolt-contributions .jc-star-btn { background: none; border: none; font-size: 30px; line-height: 1; padding: 0 2px; cursor: pointer; color: #dadce0; }
+.jolt-contributions .jc-star-btn.is-on { color: #fbbc04; }
+.jolt-contributions .jc-form-caption { display: block; font-size: 12px; color: #5f6368; margin: 4px 0 10px; }
+.jolt-contributions .jc-textarea { display: block; box-sizing: border-box; width: 100%; border: 1px solid #dadce0; border-radius: 8px; padding: 8px; font: inherit; font-size: 13px; resize: vertical; }
+.jolt-contributions .jc-photo-field { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; }
+.jolt-contributions .jc-photo-caption { font-size: 13px; color: #1a73e8; font-weight: 500; }
+.jolt-contributions .jc-hint { font-size: 12px; color: #5f6368; margin: 8px 0; }
+.jolt-contributions .jc-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.jolt-contributions .jc-cancel { background: none; border: none; color: #5f6368; font-size: 13px; font-weight: 500; cursor: pointer; }
+.jolt-contributions .jc-submit { background: #1a73e8; color: #fff; border: none; border-radius: 18px; padding: 7px 18px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.jolt-contributions .jc-submit:disabled { background: #a8c7fa; cursor: default; }
+.jolt-contributions .jc-status { margin: 10px 0 0; font-size: 12px; color: #5f6368; overflow-wrap: anywhere; }

@@ -1,0 +1,220 @@
+{"timestamp": "2026-12-02T08:22:24.291310Z", "category": "diagnostics_imaging_or_lab_service", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.291898Z", "category": "building_or_construction_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.292040Z", "category": "books_music_and_video_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.292192Z", "category": "design_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.292299Z", "category": "civic_organization", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.292436Z", "category": "education", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.292543Z", "category": "social_or_community_service", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.292753Z", "category": "corporate_or_business_office", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.292884Z", "category": "specialty_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.292984Z", "category": "religious_organization", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.293078Z", "category": "wellness_service", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.293248Z", "category": "arts_crafts_and_hobby_store", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.293377Z", "category": "specialty_school", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.293472Z", "category": "b2b_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.293566Z", "category": "home_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.293675Z", "category": "specialized_health_care", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.293786Z", "category": "museum", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.293892Z", "category": "shopping", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.293982Z", "category": "historic_site", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.294086Z", "category": "printing_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.294186Z", "category": "restaurant", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.294282Z", "category": "government_office", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.294380Z", "category": "hotel", "group": "Hotels & Lodging"}
+{"timestamp": "2026-12-02T08:22:24.294478Z", "category": "casual_eatery", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.294586Z", "category": "event_or_party_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.294674Z", "category": "arts_and_entertainment", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.294766Z", "category": "sport_court", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.294869Z", "category": "professional_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.294960Z", "category": "shipping_or_delivery_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.295069Z", "category": "atm", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.295163Z", "category": "theatre_venue", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.295257Z", "category": null, "group": "Other"}
+{"timestamp": "2026-12-02T08:22:24.295350Z", "category": "convenience_store", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.295441Z", "category": "place_of_learning", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.295532Z", "category": "technical_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.295617Z", "category": "travel_service", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.295708Z", "category": "legal_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.295846Z", "category": "financial_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.295944Z", "category": "sport_or_recreation_club", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.296045Z", "category": "attorney_or_law_firm", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.296139Z", "category": "non_alcoholic_beverage_venue", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.296229Z", "category": "fashion_and_apparel_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.296332Z", "category": "senior_living_facility", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.296426Z", "category": "cultural_center", "group": "Other"}
+{"timestamp": "2026-12-02T08:22:24.296527Z", "category": "sport_or_fitness_facility", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.296628Z", "category": "behavioral_or_mental_health_clinic", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.296732Z", "category": "personal_or_beauty_service", "group": "Beauty & Personal Care"}
+{"timestamp": "2026-12-02T08:22:24.296841Z", "category": "preschool", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.296976Z", "category": "dental_clinic", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.297072Z", "category": "movie_theater", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.297160Z", "category": "art_gallery", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.297805Z", "category": "storage_facility", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.298268Z", "category": "lodging", "group": "Hotels & Lodging"}
+{"timestamp": "2026-12-02T08:22:24.298359Z", "category": "real_estate_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.298451Z", "category": "cafe", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.298669Z", "category": "coffee_shop", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.299707Z", "category": "wholesaler", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.300015Z", "category": "christian_place_of_worship", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.300182Z", "category": "police_station", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.300332Z", "category": "comedy_club", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.300448Z", "category": "music_venue", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.300537Z", "category": "primary_care_or_general_clinic", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.300627Z", "category": "lounge", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.300725Z", "category": "alcoholic_beverage_venue", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.300815Z", "category": "warehouse_club_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.300903Z", "category": "national_park", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.300986Z", "category": "gym", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.301067Z", "category": "automotive_service", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.301144Z", "category": "gas_station", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.301228Z", "category": "bar", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.301310Z", "category": "electronics_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.301384Z", "category": "elementary_school", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.301458Z", "category": "parking", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.301538Z", "category": "dance_club", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.301608Z", "category": "high_school", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.301684Z", "category": "health_care", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.301787Z", "category": "youth_organization", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.301862Z", "category": "media_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.301939Z", "category": "fitness_studio", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.302012Z", "category": "personal_care_and_beauty_store", "group": "Beauty & Personal Care"}
+{"timestamp": "2026-12-02T08:22:24.302096Z", "category": "family_service", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.302165Z", "category": "event_venue", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.302243Z", "category": "winery", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.302318Z", "category": "food_truck_stand", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.302393Z", "category": "food_and_beverage_store", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.302470Z", "category": "flowers_and_gifts_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.302558Z", "category": "college_university", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.302642Z", "category": "fueling_station", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.302723Z", "category": "supplier_or_distributor", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.302792Z", "category": "second_hand_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.302856Z", "category": "bank_or_credit_union", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.302921Z", "category": "public_transit_facility_or_service", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.302991Z", "category": "sporting_goods_store", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.303073Z", "category": "condominium", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.303140Z", "category": "fast_food_restaurant", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.303206Z", "category": "train_station", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.303270Z", "category": "manufacturer", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.303334Z", "category": "hospital", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.303396Z", "category": "shopping_mall", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.303459Z", "category": "department_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.303532Z", "category": "water_utility_provider", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.303599Z", "category": "research_institute", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.303671Z", "category": "b2b_office_and_professional_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.303737Z", "category": "farm", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.303798Z", "category": "farmers_market", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.303860Z", "category": "smoothie_juice_bar", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.303922Z", "category": "food_service", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.303984Z", "category": "park", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.304046Z", "category": "recreational_equipment_rental", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.304108Z", "category": "street_art", "group": "Other"}
+{"timestamp": "2026-12-02T08:22:24.304169Z", "category": "community_and_government", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.304231Z", "category": "vision_or_eye_care_clinic", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.304292Z", "category": "campus_building", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.304566Z", "category": "government_department", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.304640Z", "category": "radio_station", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.304732Z", "category": "adult_entertainment_venue", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.304801Z", "category": "complementary_and_alternative_medicine", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.304865Z", "category": "buddhist_place_of_worship", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.304934Z", "category": "hardware_home_and_garden_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.305033Z", "category": "outpatient_care_facility", "group": "Other"}
+{"timestamp": "2026-12-02T08:22:24.305114Z", "category": "toys_and_games_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.305194Z", "category": "public_plaza", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.305263Z", "category": "arcade", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.305325Z", "category": "sports_and_recreation", "group": "Parks & Recreation"}
+{"timestamp": "2026-12-02T08:22:24.305388Z", "category": "educational_service", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.305454Z", "category": "ticket_office_or_booth", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.305519Z", "category": "travel_and_transportation", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.305590Z", "category": "parking_garage", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.305665Z", "category": "laundry_service", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.305732Z", "category": "performing_arts_venue", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.305799Z", "category": "monument", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.305863Z", "category": "pharmacy_and_drug_store", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.305928Z", "category": "fire_station", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.305998Z", "category": "political_organization", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.306095Z", "category": "office_supply_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.306268Z", "category": "physical_medicine_and_rehabilitation", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.306435Z", "category": "community_center", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.306572Z", "category": "medical_service", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.306679Z", "category": "labor_union", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.306769Z", "category": "private_lodging", "group": "Hotels & Lodging"}
+{"timestamp": "2026-12-02T08:22:24.306935Z", "category": "parking_lot", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.307014Z", "category": "auto_dealer", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.307133Z", "category": "specialized_medical_facility", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.307634Z", "category": "amenity:bank", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.308012Z", "category": "shop:bicycle", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.308224Z", "category": "amenity:bar", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.308323Z", "category": "amenity:car_sharing", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.308534Z", "category": "shop:supermarket", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.308700Z", "category": "amenity:restaurant", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.308853Z", "category": "shop:printing", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.309030Z", "category": "shop:convenience", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.309146Z", "category": "office:government", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.309266Z", "category": "amenity:fast_food", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.309354Z", "category": "shop:farm", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.309460Z", "category": "amenity:social_facility", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.309590Z", "category": "tourism:attraction", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.309680Z", "category": "tourism:hotel", "group": "Hotels & Lodging"}
+{"timestamp": "2026-12-02T08:22:24.309774Z", "category": "amenity:ice_cream", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.309878Z", "category": "amenity:cafe", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.309964Z", "category": "amenity:pub", "group": "Food & Drink"}
+{"timestamp": "2026-12-02T08:22:24.310116Z", "category": "shop:music", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.310238Z", "category": "shop:bakery", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.310335Z", "category": "shop:herbalist", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.310436Z", "category": "shop:massage", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.310581Z", "category": "shop:gift", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.310676Z", "category": "shop:optician", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.310781Z", "category": "shop:appliance", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.310922Z", "category": "shop:hairdresser", "group": "Beauty & Personal Care"}
+{"timestamp": "2026-12-02T08:22:24.311034Z", "category": "amenity:pharmacy", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.311126Z", "category": "shop:greengrocer", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.311214Z", "category": "amenity:driving_school", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.311303Z", "category": "shop:craft", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.311390Z", "category": "shop:seafood", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.311477Z", "category": "tourism:apartment", "group": "Hotels & Lodging"}
+{"timestamp": "2026-12-02T08:22:24.311573Z", "category": "amenity:childcare", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.311670Z", "category": "amenity:theatre", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.311772Z", "category": "shop:clothes", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.311882Z", "category": "amenity:cinema", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.311969Z", "category": "shop:shoes", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.312064Z", "category": "amenity:post_office", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.312161Z", "category": "amenity:school", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.312251Z", "category": "amenity:bicycle_rental", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.312385Z", "category": "shop:deli", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.312475Z", "category": "amenity:marketplace", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.312572Z", "category": "shop:cheese", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.312660Z", "category": "shop:florist", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.312768Z", "category": "shop:butcher", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.312898Z", "category": "shop:chocolate", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.312995Z", "category": "shop:general", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.313093Z", "category": "craft:photographer", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.314917Z", "category": "tourism:information", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.315035Z", "category": "amenity:fuel", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.315137Z", "category": "shop:tattoo", "group": "Beauty & Personal Care"}
+{"timestamp": "2026-12-02T08:22:24.315252Z", "category": "shop:mobile_phone", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.315359Z", "category": "shop:furniture", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.315466Z", "category": "shop:tea", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.315563Z", "category": "office:yes", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.315656Z", "category": "tourism:artwork", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.315751Z", "category": "shop:variety_store", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.315850Z", "category": "shop:grocery", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.315946Z", "category": "shop:pastry", "group": "Groceries & Markets"}
+{"timestamp": "2026-12-02T08:22:24.316044Z", "category": "amenity:conference_centre", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.316136Z", "category": "shop:electronics", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.316225Z", "category": "amenity:parking", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.316323Z", "category": "amenity:prison", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.316419Z", "category": "amenity:fire_station", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.316514Z", "category": "shop:beauty", "group": "Beauty & Personal Care"}
+{"timestamp": "2026-12-02T08:22:24.316604Z", "category": "office:estate_agent", "group": "Professional & Business Services"}
+{"timestamp": "2026-12-02T08:22:24.316690Z", "category": "amenity:university", "group": "Education"}
+{"timestamp": "2026-12-02T08:22:24.316797Z", "category": "amenity:place_of_worship", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.316892Z", "category": "shop:bed", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.316981Z", "category": "shop:travel_agency", "group": "Travel & Transport"}
+{"timestamp": "2026-12-02T08:22:24.317073Z", "category": "shop:medical_supply", "group": "Health & Wellness"}
+{"timestamp": "2026-12-02T08:22:24.317166Z", "category": "amenity:nightclub", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.317255Z", "category": "amenity:community_centre", "group": "Community & Government"}
+{"timestamp": "2026-12-02T08:22:24.317341Z", "category": "amenity:arts_centre", "group": "Arts & Entertainment"}
+{"timestamp": "2026-12-02T08:22:24.317441Z", "category": "shop:tailor", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.317531Z", "category": "shop:storage_rental", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.317623Z", "category": "shop:mall", "group": "Shopping"}
+{"timestamp": "2026-12-02T08:22:24.317716Z", "category": "amenity:biergarten", "group": "Food & Drink"}

@@ -1,0 +1,14 @@
+/* Load after the host's styles. The original select remains available. */
+header:has(.category-pills) { flex-wrap: wrap; }
+.category-pills { position: relative; z-index: 600; display: flex; flex: 0 0 100%; min-width: 0; gap: 8px; align-items: center; }
+.category-pills__row { display: flex; flex: 1 1 auto; min-width: 0; gap: 8px; overflow: hidden; }
+.category-pills__choice, .category-pills__more { box-sizing: border-box; flex: none; min-height: 40px; padding: 0 16px; border: 1px solid #d3d9df; border-radius: 999px; background: #fff; color: #25313b; font: 500 14px/1.2 system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.category-pills__choice[aria-pressed="true"], .category-pills__more--selected { background: #dceaff; border-color: #8aafe5; color: #174a8b; }
+.category-pills__choice:disabled { opacity: .5; cursor: default; }
+.category-pills__choice:focus-visible, .category-pills__more:focus-visible { outline: 2px solid #1769c2; outline-offset: 2px; }
+.category-pills__more-wrap { flex: none; }
+.category-pills__more-wrap[hidden], .category-pills__menu[hidden] { display: none; }
+.category-pills__more { width: 40px; padding: 0; font-size: 24px; }
+.category-pills__menu { position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; box-sizing: border-box; min-width: 180px; max-width: min(300px, 90vw); max-height: min(55vh, 400px); overflow: auto; padding: 8px; background: white; border: 1px solid #d3d9df; border-radius: 16px; box-shadow: 0 6px 22px #0003; }
+.category-pills__menu .category-pills__choice { text-align: left; white-space: normal; }
+@media (max-width: 760px) { .category-pills { order: 6; } }

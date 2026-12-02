@@ -1,0 +1,12 @@
+.DS_Store
+/.upstream/
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+/places-index.edn
+/current-datoms.json
