@@ -1,0 +1,186 @@
+# Build the native datom.maps Android APK: Jolt compiled on-device (no WebView).
+#
+# Runtime model (see android/NATIVE_CONTRACT.md): the APK is a native MapLibre
+# Activity (world.datom.maps). Domain state, offline search, category grouping,
+# viewport pin selection and selection live in the compiled Jolt core
+# (datom.maps.android-core), cross-compiled here to tarm64le (AArch64, Bionic,
+# API 26) as libdatomcore.so. Java/XML are thin adapters; a JNI shim
+# (libnative_core.so) forwards world.datom.maps.NativeCore to the Jolt ABI
+# (datom_start / datom_event / datom_event_free).
+#
+# This workflow mirrors the raylib-based .github/workflows/android-native.yml
+# pack recipe (raylib-android tools/android/pack.sh builds the Chez bionic
+# target pack) but drives the native Gradle/CMake project in android/native/
+# instead of the legacy raylib harness. It is the ONLY place an APK is built
+# until one is installed on a device (no Android SDK on the developer Mac).
+name: Build native Jolt Android APK (datom.maps)
+on:
+  push:
+    branches: [overnight/datom-maps-20261203]
+    paths:
+      - 'android/native/**'
+      - 'android/NATIVE_CONTRACT.md'
+      - 'android/PORT_SPEC.md'
+      - 'ios/src/datom/maps/query.clj'
+      - 'ios/resources/**'
+      - '.github/workflows/android-native-port.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      JOLT_VERSION: v0.8.32
+      ANDROID_NDK_VERSION: 28.2.13676358
+      API: 26                 # minSdk; also the Bionic level Chez is built against
+      TARGET_MACHINE: tarm64le # Chez machine string for arm64 Android
+      WORK: /home/runner/.cache/raylib-android
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Chez bionic target-pack recipe (pack.sh) is not vendored into this
+      # repo; it is checked out from raylib-android at the same pinned commit
+      # the legacy workflow uses.
+      - uses: actions/checkout@v4
+        with:
+          repository: jlt-commons/raylib-android
+          ref: d713d43ad02675bebb4890f66f94bd5fd0a42c07
+          path: android-host
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # The target pack is expensive (~15 min, mostly Chez). Cache it by the
+      # exact Chez + NDK + API combination it was built against.
+      - uses: actions/cache/restore@v4
+        id: target-pack
+        with:
+          path: |
+            ~/.cache/raylib-android/pack
+          key: bionic-chez-10.4.1-ndk-28.2-arm64-api26-v3
+
+      - name: Install Android SDK, NDK and CMake
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'cmake;3.22.1' "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Download host Jolt (x86_64-linux)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/jolt-dist"
+          cd "$RUNNER_TEMP/jolt-dist"
+          archive="jolt-$JOLT_VERSION-x86_64-linux.tar.gz"
+          base="https://github.com/jolt-lang/jolt/releases/download/$JOLT_VERSION"
+          curl --fail --retry 3 -sSL "$base/$archive" -o "$archive"
+          curl --fail --retry 3 -sSL "$base/$archive.sha256" -o "$archive.sha256"
+          expected=$(awk 'NR==1 {print $1}' "$archive.sha256")
+          printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
+          tar -xzf "$archive"
+          bin=$(find "$PWD" -type f -name jolt -print -quit)
+          "$bin" --version
+          dirname "$bin" >> "$GITHUB_PATH"
+
+      - name: Build Chez bionic target pack (tarm64le, API 26)
+        working-directory: android-host
+        run: |
+          set -euxo pipefail
+          # NDK's llvm-ar/llvm-ranlib/llvm-strip are symlinks on Linux; the
+          # recipe's ndk_bin uses `find -type f`, which misses symlinks.
+          sed -i 's/find "\$1\/toolchains\/llvm\/prebuilt"/find -L "$1\/toolchains\/llvm\/prebuilt"/' tools/android/common.sh
+          sh tools/android/pack.sh
+          test -f "$WORK/pack/$TARGET_MACHINE-api$API/link-libs"
+
+      - uses: actions/cache/save@v4
+        if: steps.target-pack.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cache/raylib-android/pack
+          key: ${{ steps.target-pack.outputs.cache-primary-key }}
+
+      - name: Stage bundled catalog assets
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p android/native/app/src/main/assets
+          cp ios/resources/places.json android/native/app/src/main/assets/places.json
+          cp ios/resources/search.edn android/native/app/src/main/assets/search.edn
+          test -s android/native/app/src/main/assets/places.json
+          test -s android/native/app/src/main/assets/search.edn
+
+      - name: Cross-compile the Jolt core shared library
+        shell: bash
+        run: |
+          set -euxo pipefail
+          NDK="$ANDROID_NDK_ROOT"
+          CC=$(find -L "$NDK/toolchains/llvm/prebuilt" -name "aarch64-linux-android$API-clang" -type f -print | head -1)
+          test -n "$CC"
+          PACK="$WORK/pack/$TARGET_MACHINE-api$API"
+          test -f "$PACK/link-libs"
+          STAGE="$GITHUB_WORKSPACE/android/native/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$STAGE"
+          cd "$GITHUB_WORKSPACE/android/native/jolt"
+          # The API-level clang wrapper bakes the AArch64 triple + API level, so
+          # no separate arch flag is needed. The pack's scheme.h/libkernel.a
+          # supply the Chez C source for the shared-object link (the same
+          # mechanism ios/build.sh uses for tpb64l).
+          JOLT_TARGET_CC="$CC" \
+          JOLT_TARGET_LINK_LIBS="-L$PACK/lib -llz4 -lz -lm -ldl" \
+            jolt build --library -m datom.maps.android-core -o "$STAGE/libdatomcore.so" \
+              --target "$TARGET_MACHINE" --target-pack "$PACK"
+          rm -rf "$STAGE/libdatomcore.so.build"
+          test -s "$STAGE/libdatomcore.so"
+          chmod 755 "$STAGE/libdatomcore.so"
+
+      - name: Verify Jolt library ABI (AArch64 + Bionic)
+        shell: bash
+        run: |
+          set -euxo pipefail
+          so="$GITHUB_WORKSPACE/android/native/app/src/main/jniLibs/arm64-v8a/libdatomcore.so"
+          readelf -h "$so" | grep AArch64
+          readelf -d "$so" | grep -F 'Shared library: [libc.so]'
+          nm --dynamic --defined-only "$so" | grep -E ' jolt_library_init$| jolt_lookup$| jolt_library_shutdown$'
+
+      - name: Gradle assembleDebug
+        working-directory: android/native
+        run: |
+          set -euxo pipefail
+          ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" \
+            gradle --no-daemon :app:assembleDebug
+
+      - name: Verify APK package, signature and native ABI
+        shell: bash
+        run: |
+          set -euxo pipefail
+          apk="android/native/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='world.datom.maps'" "$RUNNER_TEMP/badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt"
+          unzip -p "$apk" lib/arm64-v8a/libdatomcore.so > "$RUNNER_TEMP/libdatomcore.so"
+          unzip -p "$apk" lib/arm64-v8a/libnative_core.so > "$RUNNER_TEMP/libnative_core.so"
+          readelf -h "$RUNNER_TEMP/libdatomcore.so" | grep AArch64
+          readelf -d "$RUNNER_TEMP/libnative_core.so" | grep -F 'Shared library: [libdatomcore.so]'
+          cp "$apk" DatomMaps-android-arm64-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datom-maps-android-native-arm64-debug
+          path: DatomMaps-android-arm64-debug.apk
+          if-no-files-found: error
