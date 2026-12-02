@@ -1,0 +1,102 @@
+name: Build native Jolt Android APK
+on:
+  push:
+    branches: [android-native-ci]
+    paths: ['android/**', 'ios/resources/**', 'ios/src/datom/maps/query.clj', '.github/workflows/android-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      JOLT_VERSION: v0.8.32
+      ANDROID_NDK_VERSION: 28.2.13676358
+      WORK: /home/runner/.cache/raylib-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: jlt-commons/raylib-android
+          ref: d713d43ad02675bebb4890f66f94bd5fd0a42c07
+          path: android-host
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/raylib-android/pack
+          key: bionic-chez-10.4.1-ndk-28.2-arm64-api26-v1
+      - name: Install toolchains
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdkmanager --install 'platforms;android-35' 'build-tools;35.0.0' 'cmake;3.22.1' "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/jolt-dist"
+          cd "$RUNNER_TEMP/jolt-dist"
+          archive="jolt-$JOLT_VERSION-x86_64-linux.tar.gz"
+          base="https://github.com/jolt-lang/jolt/releases/download/$JOLT_VERSION"
+          curl --fail --retry 3 -sSL "$base/$archive" -o "$archive"
+          curl --fail --retry 3 -sSL "$base/$archive.sha256" -o "$archive.sha256"
+          expected=$(awk 'NR==1 {print $1}' "$archive.sha256")
+          printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
+          tar -xzf "$archive"
+          bin=$(find "$PWD" -type f -name jolt -print -quit)
+          "$bin" --version
+          dirname "$bin" >> "$GITHUB_PATH"
+      - name: Stage datom.maps sources and bundled catalog
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p android-host/src/datom/maps android-host/resources
+          cp android/src/datom/maps/android.clj ios/src/datom/maps/query.clj android-host/src/datom/maps/
+          cp ios/resources/search.edn android-host/resources/
+          cd android-host
+          sed -i 's/{:paths \["src"\]/{:paths ["src" "resources"]\n :jolt\/build {:embed ["resources"]}/' deps.edn
+          CATALOG_JSON="$GITHUB_WORKSPACE/ios/resources/places.json" jolt -e '
+            (require (quote [clojure.data.json :as json]) (quote [clojure.edn :as edn]))
+            (let [places (json/read-str (slurp (System/getenv "CATALOG_JSON")))
+                  names (into {} (map (juxt #(get % "id") #(get % "name"))) places)
+                  rows (edn/read-string (slurp "resources/search.edn"))]
+              (assert (seq rows))
+              (assert (every? #(contains? names (nth % 4)) rows))
+              (spit "resources/android-places.edn" (pr-str names))
+              (println "Indexed places:" (count rows)))'
+          sed -i 's/io.github.jltcommons.raylib/world.datom.maps/g' tools/android/app/build.gradle.kts
+          sed -i 's/android:label="raylib"/android:label="Datom Maps"/' tools/android/app/src/main/AndroidManifest.xml
+          rm tools/android/app/src/debug/AndroidManifest.xml
+      - name: Build Android Bionic target pack
+        working-directory: android-host
+        run: sh tools/android/pack.sh
+      - name: Cross-compile app and package debuggable APK
+        working-directory: android-host
+        env:
+          NS: datom.maps.android
+        run: |
+          sh tools/android/deps.sh
+          sh tools/android/build.sh debug
+      - name: Verify APK, signature and native ABI
+        shell: bash
+        run: |
+          set -euxo pipefail
+          apk=android-host/tools/android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='world.datom.maps'" "$RUNNER_TEMP/badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt"
+          unzip -p "$apk" lib/arm64-v8a/libjoltraylib.so > "$RUNNER_TEMP/jolt.so"
+          readelf -h "$RUNNER_TEMP/jolt.so" | grep AArch64
+          readelf -d "$RUNNER_TEMP/jolt.so" | grep -F 'Shared library: [libc.so]'
+          cp "$apk" DatomMaps-android-arm64-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datom-maps-android-arm64-debug
+          path: DatomMaps-android-arm64-debug.apk
+          if-no-files-found: error
