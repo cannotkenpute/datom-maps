@@ -53,14 +53,16 @@ triple="arm64-apple-ios$minos"
 plutil -lint "$plist"
 cp "$ios_dir/resources/places.json" "$ios_dir/resources/search.edn" "$stage/"
 
-xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default \
-    -O2 -c "$ios_dir/NativeMap.m" -o "$work/NativeMap.o"
+for adapter in NativeMap NativeContributions NativeWallet; do
+    xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default \
+        -O2 -c "$ios_dir/$adapter.m" -o "$work/$adapter.o"
+done
 # Link the object directly (not a lazy archive), and export symbols for Jolt's
 # dlsym lookups. Suppress the linker's automatic ad-hoc signature.
 cd "$ios_dir"
 JOLT_TARGET_CC='xcrun --sdk iphoneos clang' \
 JOLT_TARGET_ARCH_FLAG="-target $triple -isysroot '$sdk'" \
-JOLT_TARGET_LINK_LIBS="'$work/NativeMap.o' -L'$pack/lib' $link_libs -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework MapKit -framework CoreLocation -lobjc" \
+JOLT_TARGET_LINK_LIBS="'$work/NativeMap.o' '$work/NativeContributions.o' '$work/NativeWallet.o' -L'$pack/lib' $link_libs -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework MapKit -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -lobjc" \
     "$jolt" build -m datom.maps.ios -o "$stage/DatomMaps" --target tpb64l --target-pack "$pack"
 rm -rf "$stage/DatomMaps.build"
 sh "$ios_dir/ipa.sh" --check "$stage"
