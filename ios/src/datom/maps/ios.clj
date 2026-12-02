@@ -77,7 +77,7 @@
 (defn- render [{:keys [catalog filters navigation]} rows event]
   (when (= event "start")
     (doseq [[key value] basemap/config]
-      (output (str "basemap-" (name key)) value))
+      (output (str "basemap-" (name key)) (str value)))
     (doseq [field filter-fields value (options catalog field)]
       (output (str field "-option") value)))
   (doseq [field filter-fields] (output field (get filters field "")))

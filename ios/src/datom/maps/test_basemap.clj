@@ -1,12 +1,36 @@
-(ns datom.maps.test-basemap)
+(ns datom.maps.test-basemap
+  (:require [datom.maps.basemap :as basemap]))
 
 (defn -main [& _]
-  (let [config (try
-                 (require 'datom.maps.basemap)
-                 @(resolve 'datom.maps.basemap/config)
-                 (catch Exception _ nil))]
+  (let [config basemap/config]
     (assert (= "https://tile.openstreetmap.org/{z}/{x}/{y}.png" (:tile-template config)))
     (assert (= "© OpenStreetMap contributors" (:attribution config)))
     (assert (= "https://www.openstreetmap.org/copyright" (:attribution-url config)))
     (assert (= "DatomMaps/1.0 (iOS; world.datom.maps)" (:user-agent config)))
-    (println "Native basemap configuration verified")))
+    ;; Tile caching/retry tuning keys present and sane.
+    (assert (= 19 (:tile-max-zoom config)))
+    (assert (= 2 (:tile-retry-count config)))
+    (assert (= 250 (:tile-retry-base-delay-ms config)))
+    (assert (= 15 (:tile-timeout-seconds config)))
+    (assert (= 8 (:tile-cache-memory-mb config)))
+    (assert (= 64 (:tile-cache-disk-mb config)))
+    ;; Retry classification: transient only.
+    (assert (true? (basemap/retryable-failure? nil true)))          ; network error
+    (assert (true? (basemap/retryable-failure? 500 false)))         ; server error
+    (assert (true? (basemap/retryable-failure? 429 false)))         ; rate limit
+    (assert (true? (basemap/retryable-failure? 503 false)))         ; server error
+    (assert (false? (basemap/retryable-failure? 404 false)))        ; permanent
+    (assert (false? (basemap/retryable-failure? 400 false)))        ; permanent
+    (assert (false? (basemap/retryable-failure? nil false)))        ; unknown -> no retry
+    ;; Backoff: 250, 500, clamped at 2000.
+    (assert (= 250 (basemap/retry-delay-ms config 1)))
+    (assert (= 500 (basemap/retry-delay-ms config 2)))
+    (assert (= 2000 (basemap/retry-delay-ms config 4)))
+    ;; Policy: retries bounded by :tile-retry-count; permanent failures never retried.
+    (assert (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 503 false)))
+    (assert (= {:retry? true :delay-ms 500} (basemap/tile-retry-policy config 2 nil true)))
+    (assert (nil? (basemap/tile-retry-policy config 3 503 false)))  ; exceeded count
+    (assert (nil? (basemap/tile-retry-policy config 1 404 false)))  ; permanent 4xx
+    (assert (nil? (basemap/tile-retry-policy config 0 503 false)))  ; non-positive attempt
+    (assert (nil? (basemap/tile-retry-policy config 1 nil false)))  ; unknown status
+    (println "Native basemap configuration and tile retry policy verified")))
