@@ -81,7 +81,14 @@ public final class MapsActivity extends Activity {
     private GeoJsonSource pinSource;
     private GeoJsonSource clusterSource;
     private JSONObject snapshot;
-    private String chipKey = "", rowKey = "", pinKey = "", sheetKey = "";
+    private String rowKey = "", pinKey = "", sheetKey = "";
+    // Category chips are rendered lazily: renderChips records the desired state
+    // and posts the view work, so bursts of state updates coalesce into a single
+    // rebuild and the frame never stalls on chip construction (mirrors the web's
+    // schedule() + microtask deferral). chipCategories/chipSelected are the
+    // desired state; chipRenderedKey is what the rail actually shows.
+    private List<String> chipCategories = new ArrayList<>();
+    private String chipSelected = "", chipRenderedKey = "";
     private boolean bound, updatingText, showResults, destroyed;
     private int safeLeft, safeTop, safeRight, safeBottom, imeBottom;
     private int searchGeneration;
@@ -90,6 +97,7 @@ public final class MapsActivity extends Activity {
     private String visibleTab = "explore";
     private final Runnable searchDispatch = this::sendSearch;
     private final Runnable viewportDispatch = this::sendViewport;
+    private final Runnable chipDispatch = this::rebuildChips;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -522,24 +530,54 @@ public final class MapsActivity extends Activity {
     }
 
     private void renderChips(JSONArray groups, String selected) {
-        String key = groups + "\n" + selected;
-        if (key.equals(chipKey)) return;
-        chipKey = key;
-        chips.removeAllViews();
-        for (int i = 0; i < groups.length(); i++) {
-            String group = groups.optString(i);
-            boolean active = selected.equals(group);
-            Button chip = button(group, 14, active ? BLUE : INK, active ? SOFT : PAPER, 23, active ? 0 : LINE);
-            chip.setSelected(active);
-            chip.setElevation(dp(2));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, dp(44));
-            lp.rightMargin = dp(6);
-            chips.addView(chip, lp);
-            chip.setOnClickListener(v -> {
-                hideResults();
-                showResults = true;
-                send("category", payload("group", active ? "" : group), false);
-            });
+        List<String> next = new ArrayList<>();
+        if (groups != null) for (int i = 0; i < groups.length(); i++) next.add(groups.optString(i));
+        boolean categoriesChanged = !next.equals(chipCategories);
+        boolean selectionChanged = !selected.equals(chipSelected);
+        if (!categoriesChanged && !selectionChanged) return;
+        chipCategories = next;
+        chipSelected = selected;
+        // Defer chip construction off the render path and coalesce bursts so a
+        // rapid sequence of state updates lands as one pass (web: schedule()).
+        root.removeCallbacks(chipDispatch);
+        root.post(chipDispatch);
+    }
+
+    private void rebuildChips() {
+        List<String> groups = chipCategories;
+        String selected = chipSelected;
+        String key = groups.toString();
+        if (!key.equals(chipRenderedKey)) {
+            // The category set changed: rebuild the rail once.
+            chipRenderedKey = key;
+            chips.removeAllViews();
+            for (String group : groups) {
+                boolean active = selected.equals(group);
+                Button chip = button(group, 14, active ? BLUE : INK, active ? SOFT : PAPER, 23, active ? 0 : LINE);
+                chip.setTag(group);
+                chip.setSelected(active);
+                chip.setElevation(dp(2));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, dp(44));
+                lp.rightMargin = dp(6);
+                chips.addView(chip, lp);
+                chip.setOnClickListener(v -> {
+                    hideResults();
+                    showResults = true;
+                    send("category", payload("group", active ? "" : group), false);
+                });
+            }
+        } else {
+            // Only the selection changed: re-tint the existing chips in place
+            // instead of recreating every view (lazy differential update).
+            for (int i = 0; i < chips.getChildCount(); i++) {
+                View child = chips.getChildAt(i);
+                if (!(child instanceof Button)) continue;
+                Button chip = (Button) child;
+                boolean active = selected.equals(chip.getTag());
+                chip.setSelected(active);
+                chip.setTextColor(active ? BLUE : INK);
+                chip.setBackground(ripple(active ? SOFT : PAPER, 23, active ? 0 : LINE));
+            }
         }
     }
 
@@ -1040,6 +1078,7 @@ public final class MapsActivity extends Activity {
         destroyed = true;
         root.removeCallbacks(searchDispatch);
         root.removeCallbacks(viewportDispatch);
+        root.removeCallbacks(chipDispatch);
         if (mapView != null) mapView.onDestroy();
         super.onDestroy();
     }
