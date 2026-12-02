@@ -1,6 +1,7 @@
 (ns datom.maps.ios
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
+            [datom.maps.basemap :as basemap]
             [datom.maps.navigation :as nav]
             [datom.maps.native-contributions :as contributions]
             [datom.maps.native-wallet :as wallet]
@@ -52,6 +53,14 @@
                                   next-nav (reduce-nav next-nav {:type :dismiss-place}))]
                    (step (assoc app :filters next-filters :navigation next-nav) rows "submit-search" "" ""))
                  app)
+      "category-search"
+      (if (some #{a} (options catalog "category"))
+        (let [filters (if (= a (get filters "category")) {} {"category" a})
+              ids (if (empty? filters) [] (take 80 (sort (visible-ids catalog filters))))]
+          (assoc app :filters filters :navigation
+                 (assoc (reduce-nav navigation {:type :edit-query :query ""})
+                        :selected-id nil :result-ids (vec ids))))
+        app)
       "select-result" (next-nav {:type :select-result :id a})
       "select-pin" (if (@visible a) (next-nav {:type :select-pin :id a}) app)
       "dismiss-place" (next-nav {:type :dismiss-place})
@@ -67,6 +76,8 @@
 
 (defn- render [{:keys [catalog filters navigation]} rows event]
   (when (= event "start")
+    (doseq [[key value] basemap/config]
+      (output (str "basemap-" (name key)) value))
     (doseq [field filter-fields value (options catalog field)]
       (output (str field "-option") value)))
   (doseq [field filter-fields] (output field (get filters field "")))

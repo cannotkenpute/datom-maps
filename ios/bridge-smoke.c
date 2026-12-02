@@ -54,6 +54,10 @@ void datom_maps_run(void) {
         event("select-result", real, "");
         assert(!strcmp(selected, real));
     }
+    event("category-search", "Health & Wellness", "");
+    assert(pins == 1 && results == 1 && !selected[0]);
+    event("category-search", "Health & Wellness", "");
+    assert(pins == 2 && results == 0);
     event("clear", "", "");
     event("filter", "status", "unknown");
     assert(pins == 1);

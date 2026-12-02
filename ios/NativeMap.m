@@ -59,6 +59,26 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
     return origin.string;
 }
 
+// MapKit renders and handles gestures; the Jolt configuration supplies tile
+// source and attribution. The URL session uses HTTP cache headers on disk.
+@interface DMStreetTiles : MKTileOverlay
+@property(nonatomic, strong) NSURLSession *tilesSession;
+@end
+
+@implementation DMStreetTiles
+- (void)loadTileAtPath:(MKTileOverlayPath)path result:(void (^)(NSData *, NSError *))result {
+    NSURL *url = [self URLForTilePath:path];
+    if (!url) { result(nil, [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorBadURL userInfo:nil]); return; }
+    [[self.tilesSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+        if (!error && (http.statusCode != 200 || !data.length)) {
+            error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorBadServerResponse userInfo:nil];
+        }
+        result(error ? nil : data, error);
+    }] resume];
+}
+@end
+
 @interface DMPlace : MKPointAnnotation
 @property(nonatomic, copy) NSString *placeID;
 @property(nonatomic, copy) NSDictionary *row;
@@ -183,7 +203,35 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
     NSURLComponents *components = configured ? [NSURLComponents componentsWithString:configured] : nil;
     NSString *origin = (!components.path.length || [components.path isEqualToString:@"/"]) &&
         !components.query && !components.fragment ? HTTPSOrigin(components) : nil;
-    [self dispatchEvent:@"start" first:origin second:nil];
+    NSDictionary *startup = [self dispatchEvent:@"start" first:origin second:nil];
+    NSString *template = [startup[@"basemap-tile-template"] firstObject];
+    NSString *agent = [startup[@"basemap-user-agent"] firstObject];
+    NSString *credit = [startup[@"basemap-attribution"] firstObject];
+    NSURL *creditURL = [NSURL URLWithString:[startup[@"basemap-attribution-url"] firstObject] ?: @""];
+    if (template.length && agent.length && credit.length && creditURL.host.length) {
+        NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
+        config.HTTPAdditionalHeaders = @{@"User-Agent": agent};
+        config.requestCachePolicy = NSURLRequestUseProtocolCachePolicy;
+        config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:8 * 1024 * 1024
+            diskCapacity:64 * 1024 * 1024 diskPath:@"datom-osm-tiles"];
+        DMStreetTiles *tiles = [[DMStreetTiles alloc] initWithURLTemplate:template];
+        tiles.tilesSession = [NSURLSession sessionWithConfiguration:config];
+        tiles.maximumZ = 19;
+        tiles.canReplaceMapContent = YES;
+        [self.map addOverlay:tiles level:MKOverlayLevelAboveLabels];
+        UIButton *attribution = [self button:credit action:NULL];
+        attribution.backgroundColor = UIColor.systemBackgroundColor;
+        [attribution addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
+            [UIApplication.sharedApplication openURL:creditURL options:@{} completionHandler:nil];
+        }] forControlEvents:UIControlEventTouchUpInside];
+        [stack insertArrangedSubview:attribution atIndex:4];
+    }
+}
+
+- (MKOverlayRenderer *)mapView:(MKMapView *)mapView rendererForOverlay:(id<MKOverlay>)overlay {
+    if ([overlay isKindOfClass:MKTileOverlay.class])
+        return [[MKTileOverlayRenderer alloc] initWithTileOverlay:(MKTileOverlay *)overlay];
+    return [[MKOverlayRenderer alloc] initWithOverlay:overlay];
 }
 
 - (void)loadCatalog {
@@ -257,7 +305,10 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
             NSString *label = value.length ? (display[value] ?: value) : @"All";
             UIAction *action = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *item) {
                 [controller.search resignFirstResponder];
-                [controller dispatchEvent:@"filter" first:field second:value];
+                if ([field isEqualToString:@"category"] && value.length)
+                    [controller dispatchEvent:@"category-search" first:value second:nil];
+                else
+                    [controller dispatchEvent:@"filter" first:field second:value];
             }];
             action.state = [active isEqualToString:value] ? UIMenuElementStateOn : UIMenuElementStateOff;
             [actions addObject:action];
@@ -294,7 +345,7 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
         return snapshot;
     }
 
-    if ([type isEqualToString:@"start"] || [type isEqualToString:@"filter"] ||
+    if ([type isEqualToString:@"start"] || [type isEqualToString:@"filter"] || [type isEqualToString:@"category-search"] ||
         [type isEqualToString:@"clear"] || [type isEqualToString:@"open-link"]) [self refreshFilterMenus:snapshot];
     NSString *query = [snapshot[@"query"] firstObject];
     if (query && ![self.search.text isEqualToString:query] && !self.search.searchTextField.markedTextRange) self.search.text = query;
