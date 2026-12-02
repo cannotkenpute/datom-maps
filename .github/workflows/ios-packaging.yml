@@ -1,0 +1,27 @@
+name: iOS packaging smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-packaging.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-packaging.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-ipa-fixture:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      # Tests packaging only. There is no host Jolt or target pack on this job.
+      - name: Test build plan and unsigned IPA layout
+        run: sh ios/test-build.sh
