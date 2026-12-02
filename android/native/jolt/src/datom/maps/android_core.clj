@@ -2,6 +2,7 @@
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
+            [datom.maps.basemap :as basemap]
             [datom.maps.navigation :as nav]
             [datom.maps.query :as query]
             [jolt.ffi :as ffi]))
@@ -11,6 +12,13 @@
 (def ^:private empty-view
   {:tab "explore" :query "" :category "" :categories [] :results [] :pins [] :clusters [] :selected nil})
 (defonce ^:private session (atom nil))
+
+;; OSM tile policy lives in Jolt (shared with iOS basemap.clj); only the
+;; user-agent identifies the Android renderer. The MapLibre adapter reads these
+;; numbers from the read-only `config` event instead of hardcoding the tile
+;; template, attribution, or retry tuning in XML/Java.
+(def ^:private tile-config
+  (assoc basemap/config :user-agent "DatomMaps/1.0 (Android; world.datom.maps)"))
 
 (defn- decompose [s] (java.text.Normalizer/normalize s java.text.Normalizer$Form/NFD))
 (defn- unaccent [s] (str/replace (decompose s) #"\p{M}+" ""))
@@ -182,12 +190,19 @@
        (assoc empty-view :error "Core not started")
        (let [payload (try (json/read-str payload-json :extra-data-fn json/on-extra-throw)
                           (catch Exception _ nil))]
-         (if (= "share" type)
-           ;; Read-only derivation: never mutates state; the selected id is
-           ;; canonicalized into the web's /maps/mobile/{encoded id} route.
+         (cond
+           ;; Read-only derivations: never mutate state.
+           (= "share" type)
            (if-some [path (when (map? payload) (share-path previous payload))]
              (assoc (view previous) :share path)
              (assoc (view previous) :error "Invalid event or arguments"))
+
+           (= "config" type)
+           ;; Expose the Jolt-owned OSM tile policy (template, attribution,
+           ;; user-agent, caching/retry tuning) to the thin renderer adapter.
+           (assoc (view previous) :config tile-config)
+
+           :else
            (let [updated (when (map? payload) (transition previous type payload))]
              (if updated
                (let [result (view updated)] (reset! session updated) result)

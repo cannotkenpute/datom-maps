@@ -2,6 +2,7 @@
   (:require [clojure.data.json :as json]
             [clojure.test :refer [deftest is run-tests]]
             [datom.maps.android-core :as core]
+            [datom.maps.basemap :as basemap]
             [datom.maps.navigation :as nav]))
 
 (def places-path (str (System/getProperty "user.dir") "/../../../ios/resources/places.json"))
@@ -86,6 +87,29 @@
         (is (string? (:error bad)))
         (is (nil? (:share bad)))))
     (is (= good (dissoc (event "share" {:id "nope"}) :error)))))
+
+(deftest config-event-exposes-osm-tile-policy
+  (is (= 0 (core/start places-path search-path)))
+  (let [state (event "config" {})
+        config (:config state)]
+    ;; The Android renderer reads its OSM tile policy from Jolt, not XML/Java.
+    (is (= "https://tile.openstreetmap.org/{z}/{x}/{y}.png" (:tile-template config)))
+    (is (= "© OpenStreetMap contributors" (:attribution config)))
+    (is (= "https://www.openstreetmap.org/copyright" (:attribution-url config)))
+    (is (= "DatomMaps/1.0 (Android; world.datom.maps)" (:user-agent config)))
+    (is (= 19 (:tile-max-zoom config)))
+    (is (= 2 (:tile-retry-count config)))
+    (is (= 250 (:tile-retry-base-delay-ms config)))
+    (is (= 15 (:tile-timeout-seconds config)))
+    (is (= 8 (:tile-cache-memory-mb config)))
+    (is (= 64 (:tile-cache-disk-mb config)))
+    ;; The retry policy is the shared Jolt one (transient-only, bounded backoff).
+    (is (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 503 false)))
+    (is (nil? (basemap/tile-retry-policy config 1 404 false)))
+    ;; read-only: config does not mutate state.
+    (is (= ["explore" "" ""] [(:tab state) (:query state) (:category state)]))
+    (is (= (dissoc (event "start" {}) :config)
+           (dissoc state :config)))))
 
 (deftest pin-clustering
   ;; bbox [south west north east] = [0 0 12 12] -> cell = 1.0 degree, so
