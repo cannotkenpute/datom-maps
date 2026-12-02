@@ -74,6 +74,8 @@ jobs:
           sed -i 's/io.github.jltcommons.raylib/world.datom.maps/g' tools/android/app/build.gradle.kts
           sed -i 's/android:label="raylib"/android:label="Datom Maps"/' tools/android/app/src/main/AndroidManifest.xml
           rm tools/android/app/src/debug/AndroidManifest.xml
+          # NDK tools such as llvm-ranlib are symlinks on Linux.
+          sed -i 's/find "\$1\/toolchains\/llvm\/prebuilt"/find -L "$1\/toolchains\/llvm\/prebuilt"/' tools/android/common.sh
       - name: Build Android Bionic target pack
         working-directory: android-host
         run: sh tools/android/pack.sh
