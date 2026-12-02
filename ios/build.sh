@@ -62,7 +62,7 @@ done
 cd "$ios_dir"
 JOLT_TARGET_CC='xcrun --sdk iphoneos clang' \
 JOLT_TARGET_ARCH_FLAG="-target $triple -isysroot '$sdk'" \
-JOLT_TARGET_LINK_LIBS="'$work/NativeMap.o' '$work/NativeContributions.o' '$work/NativeWallet.o' -L'$pack/lib' $link_libs -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework MapKit -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -lobjc" \
+JOLT_TARGET_LINK_LIBS="'$work/NativeMap.o' '$work/NativeContributions.o' '$work/NativeWallet.o' -L'$pack/lib' $link_libs -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework MapKit -framework CoreLocation -framework PhotosUI -framework ImageIO -framework CoreGraphics -framework Security -lobjc" \
     "$jolt" build -m datom.maps.ios -o "$stage/DatomMaps" --target tpb64l --target-pack "$pack"
 rm -rf "$stage/DatomMaps.build"
 sh "$ios_dir/ipa.sh" --check "$stage"
