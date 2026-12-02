@@ -1,7 +1,7 @@
 # Native JNI bridge for world.datom.maps.NativeCore.
 #
 # Links the Jolt cross-compiled shared library (built with
-#   jolt build --library -m datom.maps.android-core --target ta6le --target-pack <pack>
+#   jolt build --library -m datom.maps.android-core --target tarm64le --target-pack <pack>
 # ). That library exports only jolt_library_init / jolt_lookup /
 # jolt_library_release_thread / jolt_library_shutdown; the datom_start /
 # datom_event / datom_event_free exports resolve through jolt_lookup at runtime
@@ -20,7 +20,7 @@ set(JOLT_LIBRARY "${CMAKE_CURRENT_SOURCE_DIR}/../jniLibs/arm64-v8a/libdatomcore.
 if(NOT EXISTS "${JOLT_LIBRARY}")
     message(FATAL_ERROR
         "Jolt library not found at ${JOLT_LIBRARY}. Build it first with "
-        "`jolt build --library -m datom.maps.android-core --target ta6le "
+        "`jolt build --library -m datom.maps.android-core --target tarm64le "
         "--target-pack <pack> -o <dir>/libdatomcore`, stage the .so at that path, "
         "or pass -DJOLT_LIBRARY=<path>.")
 endif()

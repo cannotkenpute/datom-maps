@@ -47,17 +47,21 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void) vm;
     (void) reserved;
     if (jolt_library_init(0, NULL) != 0) return JNI_ERR;
-    /* The thread that called jolt_library_init stays an ACTIVE Chez thread and,
-       while parked in host code, blocks a collection started from any other
-       thread. Release it; every later call enters through a :collect-safe
-       export, which activates its caller on the way in. */
-    jolt_library_release_thread();
+    /* Resolve the core's exports while the init thread is still an active Chez
+       thread: jolt_lookup enters a plain (non-:collect-safe) foreign-callable
+       whose (string) argument allocates a Scheme string, which is only safe on
+       an active thread. Cache the pointers before releasing the thread below. */
     datom_start_fn = (int (*)(const char *, const char *)) jolt_lookup("datom_start");
     datom_event_fn = (char *(*)(const char *, const char *)) jolt_lookup("datom_event");
     datom_event_free_fn = (void (*)(char *)) jolt_lookup("datom_event_free");
     if (datom_start_fn == NULL || datom_event_fn == NULL || datom_event_free_fn == NULL) {
         return JNI_ERR;
     }
+    /* The thread that called jolt_library_init stays an ACTIVE Chez thread and,
+       while parked in host code, blocks a collection started from any other
+       thread. Release it now that the lookups are done; every later call enters
+       through a :collect-safe export, which activates its caller on the way in. */
+    jolt_library_release_thread();
     initialized = 1;
     return JNI_VERSION_1_6;
 }
