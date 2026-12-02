@@ -1,7 +1,8 @@
 (ns datom.maps.android-core-test
   (:require [clojure.data.json :as json]
             [clojure.test :refer [deftest is run-tests]]
-            [datom.maps.android-core :as core]))
+            [datom.maps.android-core :as core]
+            [datom.maps.navigation :as nav]))
 
 (def places-path (str (System/getProperty "user.dir") "/../../../ios/resources/places.json"))
 (def search-path (str (System/getProperty "user.dir") "/../../../ios/resources/search.edn"))
@@ -71,7 +72,12 @@
   (let [good (event "select" {:id sang-kee})]
     (is (= sang-kee (get-in good [:selected :id])))
     (let [shared (event "share" {:id sang-kee})]
-      (is (= (str "/maps/" sang-kee) (:share shared)))
+      ;; The web emits location.origin + '/maps/mobile/' + encodeURIComponent(id);
+      ;; the shared navigation policy must match byte-for-byte.
+      (is (= "/maps/mobile/place%3Aosm%3Anode1702834404" (:share shared)))
+      ;; The emitted path decodes back to the exact id through the same policy,
+      ;; so a shared link opened by the app resolves to the place.
+      (is (= sang-kee (nav/place-id-from-path (:share shared))))
       ;; read-only: the share event derives the route without mutating state.
       (is (= sang-kee (get-in shared [:selected :id])))
       (is (= (:tab good) (:tab shared))))

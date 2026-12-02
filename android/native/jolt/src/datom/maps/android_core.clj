@@ -2,6 +2,7 @@
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
             [clojure.string :as str]
+            [datom.maps.navigation :as nav]
             [datom.maps.query :as query]
             [jolt.ffi :as ffi]))
 
@@ -168,8 +169,11 @@
 
 (defn- share-path [s payload]
   (let [id (get payload "id")]
+    ;; The canonical share route is the web's /maps/mobile/{percent-encoded id}.
+    ;; Delegate to the shared iOS navigation policy so Android and iOS emit the
+    ;; byte-identical path (encodeURIComponent == escape-byte for place ids).
     (when (and (string? id) (contains? (:by-id s) id))
-      (str "/maps/" id))))
+      (nav/share-path id))))
 
 (defn event [type payload-json]
   (let [previous @session]
@@ -179,8 +183,8 @@
        (let [payload (try (json/read-str payload-json :extra-data-fn json/on-extra-throw)
                           (catch Exception _ nil))]
          (if (= "share" type)
-           ;; Read-only derivation: never mutates state; only the selected id
-           ;; is canonicalized into the web's /maps/{id} route.
+           ;; Read-only derivation: never mutates state; the selected id is
+           ;; canonicalized into the web's /maps/mobile/{encoded id} route.
            (if-some [path (when (map? payload) (share-path previous payload))]
              (assoc (view previous) :share path)
              (assoc (view previous) :error "Invalid event or arguments"))
