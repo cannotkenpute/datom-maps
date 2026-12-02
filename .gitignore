@@ -12,3 +12,6 @@ node_modules/
 /current-datoms.json
 /ios/build/
 /ios/.cpcache/
+/android/native/app/build/
+/android/native/.gradle/
+/android/native/app/src/main/jniLibs/**/*.so
