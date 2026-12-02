@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="maps_web_origin" translatable="false">https://68.183.229.229:8787</string>
+    <string name="maps_tile_url" translatable="false">https://tile.openstreetmap.org/{z}/{x}/{y}.png</string>
+</resources>
