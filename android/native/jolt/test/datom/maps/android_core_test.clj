@@ -81,6 +81,55 @@
         (is (nil? (:share bad)))))
     (is (= good (dissoc (event "share" {:id "nope"}) :error)))))
 
+(deftest pin-clustering
+  ;; bbox [south west north east] = [0 0 12 12] -> cell = 1.0 degree, so
+  ;; integer-degree cell indices make the math exact for the synthetic pins.
+  (let [well-formed? (fn [c] (and (>= (:count c) 2)
+                                  (= (:count c) (count (:ids c)))
+                                  (number? (:lat c)) (number? (:lon c))))]
+    ;; two places in one cell become a cluster with a centroid
+    (let [cs (core/cluster-pins [{"id" "a" "lat" 0.25 "lon" 0.0}
+                                 {"id" "b" "lat" 0.75 "lon" 0.0}]
+                                [0 0 12 12])]
+      (is (= 1 (count cs)))
+      (is (= {:count 2 :ids ["a" "b"] :lat 0.5 :lon 0.0}
+             (select-keys (first cs) [:count :ids :lat :lon]))))
+    ;; places in different cells are not clustered
+    (is (= [] (core/cluster-pins [{"id" "a" "lat" 0.5 "lon" 0.5}
+                                  {"id" "b" "lat" 5.0 "lon" 5.0}]
+                                 [0 0 12 12])))
+    ;; a single place is never a cluster
+    (is (= [] (core/cluster-pins [{"id" "a" "lat" 0.5 "lon" 0.5}] [0 0 12 12])))
+    ;; two clustered, one singleton
+    (let [cs (core/cluster-pins [{"id" "a" "lat" 0.1 "lon" 0.1}
+                                 {"id" "b" "lat" 0.2 "lon" 0.2}
+                                 {"id" "c" "lat" 6.0 "lon" 6.0}]
+                                [0 0 12 12])]
+      (is (= 1 (count cs)))
+      (is (= ["a" "b"] (:ids (first cs))))
+      (is (= 2 (:count (first cs)))))
+    ;; empty pins yield no clusters
+    (is (= [] (core/cluster-pins [] [0 0 12 12])))
+    ;; a nil bbox sizes cells from the pins' own extent
+    (let [cs (core/cluster-pins [{"id" "a" "lat" 0.1 "lon" 0.0}
+                                 {"id" "b" "lat" 0.2 "lon" 0.0}
+                                 {"id" "c" "lat" 2.0 "lon" 0.0}]
+                                nil)]
+      (is (= 1 (count cs)))
+      (is (= ["a" "b"] (:ids (first cs)))))
+    ;; viewport responses carry well-formed clusters over real data
+    (is (= 0 (core/start places-path search-path)))
+    (let [{:keys [pins clusters]} (event "viewport" {:south 39.951 :west -75.161
+                                                     :north 39.959 :east -75.152})
+          pin-ids (set (ids pins))]
+      (is (vector? clusters))
+      (is (pos? (count clusters)))  ; 1344 pins into a 12x12 grid -> pigeonhole
+      (is (every? well-formed? clusters))
+      (is (every? (fn [c] (every? pin-ids (:ids c))) clusters))
+      (is (every? (fn [c] (and (<= 39.951 (:lat c) 39.959)
+                               (<= -75.161 (:lon c) -75.152)))
+                  clusters)))))
+
 ;; The web app sorts place names with `name.localeCompare(name)` (ICU default
 ;; collation). The core must reproduce that ordering, including punctuation
 ;; ("A|X…" before "Abacus…", "A Cup Of Tea" before "A-best…"). This golden

@@ -8,7 +8,7 @@
 (def ^:private category-priority
   (zipmap ["Food & Drink" "Shopping" "Groceries & Markets" "Health & Wellness" "Travel & Transport"] (range)))
 (def ^:private empty-view
-  {:tab "explore" :query "" :category "" :categories [] :results [] :pins [] :selected nil})
+  {:tab "explore" :query "" :category "" :categories [] :results [] :pins [] :clusters [] :selected nil})
 (defonce ^:private session (atom nil))
 
 (defn- decompose [s] (java.text.Normalizer/normalize s java.text.Normalizer$Form/NFD))
@@ -89,13 +89,62 @@
          (<= west lon east)
          (or (<= west lon) (<= lon east)))))
 
+(def ^:private cluster-grid-size 12)
+(def ^:private min-cell-degrees 1e-7)
+
+(defn- cluster-bounds [pins bbox]
+  (if (and (vector? bbox) (= 4 (count bbox)) (every? number? bbox))
+    (let [[south west north east] bbox]
+      {:min-lat south :max-lat north :min-lon west :max-lon east})
+    (let [lats (map #(get % "lat") pins)
+          lons (map #(get % "lon") pins)]
+      {:min-lat (reduce min lats) :max-lat (reduce max lats)
+       :min-lon (reduce min lons) :max-lon (reduce max lons)})))
+
+(defn cluster-pins
+  "Grid-cluster place pins into zoom-adaptive markers. `pins` is a seq of place
+  maps with string keys \"lat\"/\"lon\"/\"id\". `bbox` is an optional
+  [south west north east] viewport that sizes the grid cells; when nil, cells
+  are sized to the pins' own extent. The grid spans `cluster-grid-size` cells
+  across the wider dimension, so granularity scales with zoom. Every cell with
+  2+ places becomes {:lat centroid :lon centroid :count n :ids [ids]}; singleton
+  cells are not clusters (the renderer draws them as plain pins). Deterministic:
+  members are averaged in id order and clusters are sorted by their first id."
+  [pins bbox]
+  (let [pins (vec pins)]
+    (if (seq pins)
+      (let [{:keys [min-lat max-lat min-lon max-lon]} (cluster-bounds pins bbox)
+            lat-span (max (- max-lat min-lat) min-cell-degrees)
+            lon-span (max (- max-lon min-lon) min-cell-degrees)
+            cell (max (/ lat-span cluster-grid-size) (/ lon-span cluster-grid-size))]
+        (->> pins
+             (group-by (fn [p]
+                         [(int (Math/floor (/ (- (get p "lat") min-lat) cell)))
+                          (int (Math/floor (/ (- (get p "lon") min-lon) cell)))]))
+             vals
+             (keep (fn [members]
+                     (when (< 1 (count members))
+                       (let [members (sort-by #(get % "id") members)
+                             n (count members)]
+                         {:lat (/ (reduce + (map #(get % "lat") members)) n)
+                          :lon (/ (reduce + (map #(get % "lon") members)) n)
+                          :count n
+                          :ids (mapv #(get % "id") members)}))))
+             (sort-by (comp first :ids))
+             vec))
+      [])))
+
 (defn- view [{:keys [places rows categories order-keys by-id state]}]
   (let [{:keys [tab query category selected viewport]} state
         matches (query/matching-indices rows (normalized-query query) category "" "")
-        pins (mapv places matches)]
+        pins (mapv places matches)
+        visible-pins (if viewport (filterv #(in-viewport? viewport %) pins) pins)
+        bbox (when viewport [(get viewport "south") (get viewport "west")
+                             (get viewport "north") (get viewport "east")])]
     {:tab tab :query query :category category :categories categories
      :results (into [] (comp (take 80) (map places)) (sort-by order-keys matches))
-     :pins (if viewport (filterv #(in-viewport? viewport %) pins) pins)
+     :pins visible-pins
+     :clusters (cluster-pins visible-pins bbox)
      :selected (get by-id selected)}))
 
 (defn- transition [s type payload]
