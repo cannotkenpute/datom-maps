@@ -23,8 +23,18 @@ PLIST
 printf '[]\n' > "$app/places.json"
 printf '{}\n' > "$app/search.edn"
 printf '.globl _main\n.p2align 2\n_main:\n mov w0, #0\n ret\n' > "$work/main.s"
-xcrun clang -target arm64-apple-ios15.0 -isysroot / -c "$work/main.s" -o "$work/main.o"
-xcrun ld -arch arm64 -platform_version ios 15.0 17.0 -no_adhoc_codesign -o "$app/Fixture" "$work/main.o"
+link_fixture() {
+    sdk=$1; triple=$2; platform=$3
+    if xcrun --sdk "$sdk" --show-sdk-path >/dev/null 2>&1; then
+        # Newer Xcode linkers require libSystem even for an assembly-only fixture.
+        xcrun --sdk "$sdk" clang -target "$triple" -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" \
+            -Wl,-no_adhoc_codesign "$work/main.s" -o "$app/Fixture"
+    else
+        xcrun clang -target "$triple" -isysroot / -c "$work/main.s" -o "$work/main.o"
+        xcrun ld -arch arm64 -platform_version "$platform" 15.0 17.0 -no_adhoc_codesign -o "$app/Fixture" "$work/main.o"
+    fi
+}
+link_fixture iphoneos arm64-apple-ios15.0 ios
 sh ./ipa.sh "$app" "$work/Fixture.ipa"
 unzip -tq "$work/Fixture.ipa"
 unzip -q "$work/Fixture.ipa" -d "$work/unpacked"
@@ -42,11 +52,9 @@ fi
 # Matching CPU alone is insufficient: reject both arm64 simulator and macOS.
 for platform in ios-simulator macos; do
     case "$platform" in
-        ios-simulator) triple=arm64-apple-ios15.0-simulator ;;
-        macos) triple=arm64-apple-macos15.0 ;;
+        ios-simulator) link_fixture iphonesimulator arm64-apple-ios15.0-simulator "$platform" ;;
+        macos) link_fixture macosx arm64-apple-macos15.0 "$platform" ;;
     esac
-    xcrun clang -target "$triple" -isysroot / -c "$work/main.s" -o "$work/other.o"
-    xcrun ld -arch arm64 -platform_version "$platform" 15.0 17.0 -no_adhoc_codesign -o "$app/Fixture" "$work/other.o"
     if sh ./ipa.sh "$app" "$work/$platform.ipa" || [ -e "$work/$platform.ipa" ]; then
         echo "$platform fixture was not rejected" >&2
         exit 1
