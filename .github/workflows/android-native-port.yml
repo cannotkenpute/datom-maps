@@ -63,15 +63,15 @@ jobs:
           gradle-version: '8.9'
 
       # The target pack is expensive (~15 min, mostly Chez). Cache it by the
-      # exact Chez + NDK + API combination it was built against.
+      # exact Chez + NDK + API combination it was built against. Only the pack
+      # is cached: the host Chez build (chez-v10.4.1/ta6le) does not round-trip
+      # through actions/cache reliably, so it is rebuilt on demand below.
       - uses: actions/cache/restore@v4
         id: target-pack
         with:
           path: |
             ~/.cache/raylib-android/pack
-            ~/.cache/raylib-android/chez-v10.4.1/ta6le/bin
-            ~/.cache/raylib-android/chez-v10.4.1/ta6le/boot
-          key: bionic-chez-10.4.1-ndk-28.2-arm64-api26-v4
+          key: bionic-chez-10.4.1-ndk-28.2-arm64-api26-v5
 
       - name: Install Android SDK, NDK and CMake
         shell: bash
@@ -113,11 +113,12 @@ jobs:
           # which is absent on the runner (the failure this fixes).
           host="$WORK/chez-v10.4.1/ta6le"
           # On a cache-hit run pack.sh short-circuits without rebuilding the host
-          # Chez compiler, and the cache does not reliably carry its boot image.
-          # If the compiler or its scheme.boot is missing, drop the pack gate and
-          # rebuild so `jolt build --target` has a working host Chez.
+          # Chez compiler, which is not cached. If the compiler or its scheme.boot
+          # is missing, drop the pack gate and any partial Chez tree and rebuild
+          # so `jolt build --target` has a working host Chez.
           if [ ! -x "$host/bin/ta6le/scheme" ] || [ ! -f "$host/boot/ta6le/scheme.boot" ]; then
             echo "host Chez compiler incomplete; forcing full Chez rebuild"
+            rm -rf "$WORK/chez-v10.4.1"
             rm -f "$WORK/pack/$TARGET_MACHINE-api$API/link-libs"
             sh tools/android/pack.sh
           fi
@@ -131,8 +132,6 @@ jobs:
         with:
           path: |
             ~/.cache/raylib-android/pack
-            ~/.cache/raylib-android/chez-v10.4.1/ta6le/bin
-            ~/.cache/raylib-android/chez-v10.4.1/ta6le/boot
           key: ${{ steps.target-pack.outputs.cache-primary-key }}
 
       - name: Stage bundled catalog assets
