@@ -1,0 +1,14 @@
+<resources>
+    <!-- Deliberately Material-free: the app draws its own buttons/chips/sheet, so the
+         theme only supplies a plain light base, edge-to-edge system bars, and the accent
+         used for text-selection/cursor tint. Parent is the classic platform Light theme,
+         not Theme.Material.*, so no Material defaults bleed into the custom widgets. -->
+    <style name="Theme.DatomMaps" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/datom_map_bg</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/datom_blue</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+</resources>
