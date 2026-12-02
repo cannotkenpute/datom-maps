@@ -66,6 +66,72 @@
     (is (= "contribute" (:tab (event "nav" {:tab "contribute"}))))
     (is (= "explore" (:tab (event "nav" {:tab "explore"}))))))
 
+(deftest share-event-returns-canonical-path
+  (is (= 0 (core/start places-path search-path)))
+  (let [good (event "select" {:id sang-kee})]
+    (is (= sang-kee (get-in good [:selected :id])))
+    (let [shared (event "share" {:id sang-kee})]
+      (is (= (str "/maps/" sang-kee) (:share shared)))
+      ;; read-only: the share event derives the route without mutating state.
+      (is (= sang-kee (get-in shared [:selected :id])))
+      (is (= (:tab good) (:tab shared))))
+    (doseq [payload [{:id "place:osm:does-not-exist"} {:id (str " " sang-kee)} {:id 3} {} []]]
+      (let [bad (event "share" payload)]
+        (is (string? (:error bad)))
+        (is (nil? (:share bad)))))
+    (is (= good (dissoc (event "share" {:id "nope"}) :error)))))
+
+;; The web app sorts place names with `name.localeCompare(name)` (ICU default
+;; collation). The core must reproduce that ordering, including punctuation
+;; ("A|X…" before "Abacus…", "A Cup Of Tea" before "A-best…"). This golden
+;; prefix is the first 40 place ids under that collation; any ordering change
+;; that diverges from the web reference will fail here.
+(def ^:private golden-first-40
+  ["place:osm:node1590298736"
+   "place:overture:e56b7ffb-6484-4508-9d8b-3226f4f553ac"
+   "place:overture:725c2a7a-acc3-4ba9-a22b-cc02da26da9f"
+   "place:overture:8da97930-a688-4189-904d-40991a5410b6"
+   "place:overture:e6881b3c-9375-4a8c-8f81-d237df12a7ad"
+   "place:osm:node1590298756"
+   "place:overture:6c1fa96a-a29d-4aa2-b7b0-7b36ae905dd2"
+   "place:osm:node1590298770"
+   "place:osm:node12271671219"
+   "place:overture:dadab5f3-b384-42ff-b77e-b279e4fd5c32"
+   "place:overture:c6e5b81d-16f0-4ec4-ab66-3ede30d79fa6"
+   "place:overture:586d7752-c74e-4bc9-a142-6ae583db6b59"
+   "place:osm:node7977009020"
+   "place:overture:a0b9e846-5ce6-4b9e-8217-7e7cdb13b9cc"
+   "place:osm:way329361995"
+   "place:overture:210245d8-af20-42ba-a2a0-4d5c43656ee3"
+   "place:osm:node6899186380"
+   "place:overture:3cf96b19-851e-40a2-907d-eea1bf105f65"
+   "place:overture:16adc90d-ef85-494d-9230-ff6954ac941b"
+   "place:overture:e9032a8b-aab5-44a7-99f3-8e746aac0cff"
+   "place:overture:e684f6fc-fdb8-45bc-a7b6-febaec7954b6"
+   "place:overture:d80672aa-6ccc-4f11-965b-903abd18e923"
+   "place:osm:way336018360"
+   "place:overture:ced38a74-7d71-4d55-8b32-e93bbc8596df"
+   "place:overture:abc089a9-2fff-4d7b-9b0d-72854582446d"
+   "place:osm:node6964126498"
+   "place:overture:d240d6cf-9440-426b-ac8c-8b4dc736b094"
+   "place:overture:ea9f812c-3e6e-405f-b797-01cce5d61f97"
+   "place:overture:494e7fb7-65bc-4c3f-94ff-485f8d59b760"
+   "place:osm:node7977009029"
+   "place:overture:c0bc0c3d-a64c-4a59-b7f3-c3c67ecb4d10"
+   "place:osm:node12271671234"
+   "place:overture:2833273e-7c56-46b1-a9ee-0e2c75a9296c"
+   "place:overture:dbc09625-7f95-4169-8c48-442360fff559"
+   "place:osm:node6223847440"
+   "place:overture:78a152f2-922a-4696-88aa-e1cbfd52a55d"
+   "place:osm:node8591448483"
+   "place:overture:2d91fdeb-82fb-42bd-9e7e-c1b25ecf09ed"
+   "place:overture:ec6714f1-c8d6-4fd4-9df5-2054bbecc91c"
+   "place:overture:d4b9ab84-3cec-4b49-8516-d886de97b58e"])
+
+(deftest search-results-match-web-name-ordering
+  (is (= 0 (core/start places-path search-path)))
+  (is (= golden-first-40 (vec (take 40 (ids (:results (event "start" {}))))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))

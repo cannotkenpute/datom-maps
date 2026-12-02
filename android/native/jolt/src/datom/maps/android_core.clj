@@ -18,9 +18,32 @@
   (-> s (str/replace #"^[\p{Z}\uFEFF\t\n\v\f\r]+|[\p{Z}\uFEFF\t\n\v\f\r]+$" "")
       str/lower-case unaccent (str/replace "đ" "d")))
 
+;; The web app sorts results by `name.localeCompare(name)` (ICU default
+;; collation, alternate=non-ignorable). Replicate that ordering without the
+;; locale-dependent Collator (unavailable in the Jolt runtime). Sort keys are
+;; strings because Jolt's vector `compare` is length-first (unsafe for the
+;; differing-length names): variable characters (space and punctuation) map to
+;; control chars below digits, in DUCET order; digits sort before letters;
+;; accents (secondary) and case (tertiary) break ties; the raw name settles any
+;; residual tie.
+(def ^:private variable-order
+  (zipmap " _-－–,:!.'’()/&#•`+|" (range)))
+
+(defn- primary-char [c]
+  (cond
+    (contains? variable-order c) (char (inc (variable-order c)))
+    (Character/isDigit c) c
+    (Character/isLetter c) c
+    :else (char 21)))
+
+(defn- primary-key [s]
+  (apply str (map primary-char (unaccent (str/lower-case s)))))
+
+(defn- case-key [s]
+  (apply str (map #(if (Character/isUpperCase %) (char 2) (char 1)) s)))
+
 (defn- name-key [s]
-  [(unaccent (str/lower-case s)) (decompose (str/lower-case s))
-   (mapv #(if (Character/isUpperCase %) 1 0) s)])
+  [(primary-key s) (decompose (str/lower-case s)) (case-key s) s])
 
 (defn- place-valid? [{:strs [id name lat lon category_group] :as place}]
   (and (map? place) (string? id) (not (empty? id)) (string? name)
@@ -91,18 +114,29 @@
     "viewport" (when (valid-viewport? payload) (assoc-in s [:state :viewport] payload))
     nil))
 
+(defn- share-path [s payload]
+  (let [id (get payload "id")]
+    (when (and (string? id) (contains? (:by-id s) id))
+      (str "/maps/" id))))
+
 (defn event [type payload-json]
   (let [previous @session]
     (json/write-str
      (if-not previous
        (assoc empty-view :error "Core not started")
        (let [payload (try (json/read-str payload-json :extra-data-fn json/on-extra-throw)
-                          (catch Exception _ nil))
-             updated (when (map? payload) (transition previous type payload))]
-         (if updated
-           (let [result (view updated)] (reset! session updated) result)
-           (assoc (view previous) :error "Invalid event or arguments"))))
-         :escape-unicode false)))
+                          (catch Exception _ nil))]
+         (if (= "share" type)
+           ;; Read-only derivation: never mutates state; only the selected id
+           ;; is canonicalized into the web's /maps/{id} route.
+           (if-some [path (when (map? payload) (share-path previous payload))]
+             (assoc (view previous) :share path)
+             (assoc (view previous) :error "Invalid event or arguments"))
+           (let [updated (when (map? payload) (transition previous type payload))]
+             (if updated
+               (let [result (view updated)] (reset! session updated) result)
+               (assoc (view previous) :error "Invalid event or arguments"))))))
+     :escape-unicode false)))
 
 (defn- event-pointer [type payload-json]
   (ffi/string->ptr (event type payload-json)))
