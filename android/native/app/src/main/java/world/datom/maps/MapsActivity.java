@@ -79,6 +79,7 @@ public final class MapsActivity extends Activity {
     private MapView mapView;
     private MapLibreMap map;
     private GeoJsonSource pinSource;
+    private GeoJsonSource clusterSource;
     private JSONObject snapshot;
     private String chipKey = "", rowKey = "", pinKey = "", sheetKey = "";
     private boolean bound, updatingText, showResults, destroyed;
@@ -298,6 +299,20 @@ public final class MapsActivity extends Activity {
         map.addOnMapClickListener(position -> {
             PointF p = map.getProjection().toScreenLocation(position);
             int hit = dp(14);
+            if (clusterSource != null) {
+                List<Feature> clusterHits = map.queryRenderedFeatures(
+                        new RectF(p.x - hit, p.y - hit, p.x + hit, p.y + hit), "clusters");
+                for (Feature f : clusterHits) {
+                    Point pt = (Point) f.geometry();
+                    if (pt == null) continue;
+                    // A cluster tap zooms in one level so its members resolve
+                    // into individual pins; selection requires a real pin.
+                    LatLng target = new LatLng(pt.latitude(), pt.longitude());
+                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(
+                            target, Math.min(map.getCameraPosition().zoom + 1, 19)), 240);
+                    return true;
+                }
+            }
             if (pinSource != null) {
                 List<Feature> hits = map.queryRenderedFeatures(
                         new RectF(p.x - hit, p.y - hit, p.x + hit, p.y + hit), "places");
@@ -313,16 +328,27 @@ public final class MapsActivity extends Activity {
             return true;
         });
         String tile = JSONObject.quote(getString(R.string.maps_tile_url));
-        String style = "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"raster\",\"tileSize\":256,"
+        String style = "{\"version\":8,\"glyphs\":\"https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf\","
+                + "\"sources\":{\"osm\":{\"type\":\"raster\",\"tileSize\":256,"
                 + "\"maxzoom\":19,\"tiles\":[" + tile + "],\"attribution\":\"© OpenStreetMap contributors\"},"
-                + "\"pins\":{\"type\":\"geojson\",\"data\":{\"type\":\"FeatureCollection\",\"features\":[]}}},"
+                + "\"pins\":{\"type\":\"geojson\",\"data\":{\"type\":\"FeatureCollection\",\"features\":[]}},"
+                + "\"clusters\":{\"type\":\"geojson\",\"data\":{\"type\":\"FeatureCollection\",\"features\":[]}}},"
                 + "\"layers\":[{\"id\":\"background\",\"type\":\"background\",\"paint\":{\"background-color\":\"#e6ecdf\"}},"
                 + "{\"id\":\"basemap\",\"type\":\"raster\",\"source\":\"osm\"},"
+                + "{\"id\":\"clusters\",\"type\":\"circle\",\"source\":\"clusters\",\"paint\":{"
+                + "\"circle-radius\":[\"interpolate\",[\"linear\"],[\"get\",\"count\"],2,9,10,15,100,20],"
+                + "\"circle-color\":\"#0b57d0\",\"circle-opacity\":0.85,"
+                + "\"circle-stroke-width\":2,\"circle-stroke-color\":\"#fff\"}},"
+                + "{\"id\":\"cluster-count\",\"type\":\"symbol\",\"source\":\"clusters\",\"layout\":{"
+                + "\"text-field\":[\"to-string\",[\"get\",\"count\"]],\"text-font\":[\"Noto Sans Regular\"],"
+                + "\"text-size\":12,\"text-allow-overlap\":true,"
+                + "\"text-ignore-placement\":true},\"paint\":{\"text-color\":\"#fff\"}},"
                 + "{\"id\":\"places\",\"type\":\"circle\",\"source\":\"pins\",\"paint\":{"
                 + "\"circle-radius\":[\"case\",[\"get\",\"selected\"],9,6],\"circle-color\":\"#0b57d0\","
                 + "\"circle-stroke-width\":2,\"circle-stroke-color\":\"#fff\"}}]}";
         map.setStyle(new Style.Builder().fromJson(style), loaded -> {
             pinSource = loaded.getSourceAs("pins");
+            clusterSource = loaded.getSourceAs("clusters");
             renderPins();
             scheduleViewport();
         });
@@ -395,6 +421,7 @@ public final class MapsActivity extends Activity {
         state.getJSONArray("categories");
         state.getJSONArray("results");
         state.getJSONArray("pins");
+        state.getJSONArray("clusters");
         state.get("selected");
         return state;
     }
@@ -554,21 +581,40 @@ public final class MapsActivity extends Activity {
     }
 
     private void renderPins() {
-        if (pinSource == null || snapshot == null) return;
+        if (pinSource == null || clusterSource == null || snapshot == null) return;
         JSONArray pins = snapshot.optJSONArray("pins");
+        JSONArray clusters = snapshot.optJSONArray("clusters");
         JSONObject selected = snapshot.optJSONObject("selected");
         String selectedId = selected == null ? "" : text(selected, "id");
-        String key = pins + "\n" + selected;
+        String key = pins + "\n" + clusters + "\n" + selected;
         if (key.equals(pinKey)) return;
         pinKey = key;
+        // A pin that a cluster represents must not also render as a lone marker,
+        // or the same place appears twice. Build the set of clustered ids first.
+        java.util.HashSet<String> clustered = new java.util.HashSet<>();
+        List<Feature> clusterFeatures = new ArrayList<>();
+        for (int i = 0; i < clusters.length(); i++) {
+            JSONObject cluster = clusters.optJSONObject(i);
+            if (cluster == null) continue;
+            int count = cluster.optInt("count");
+            LatLng pos = coordinates(cluster);
+            if (pos == null || count < 2) continue;
+            JSONArray ids = cluster.optJSONArray("ids");
+            if (ids != null) for (int j = 0; j < ids.length(); j++) clustered.add(ids.optString(j));
+            Feature f = Feature.fromGeometry(Point.fromLngLat(pos.getLongitude(), pos.getLatitude()));
+            f.addNumberProperty("count", count);
+            clusterFeatures.add(f);
+        }
         List<Feature> points = new ArrayList<>();
         for (int i = 0; i < pins.length(); i++) {
             JSONObject pin = pins.optJSONObject(i);
             if (pin == null || text(pin, "id").equals(selectedId)) continue;
+            if (clustered.contains(text(pin, "id"))) continue;
             addPin(points, pin, false);
         }
         if (selected != null) addPin(points, selected, true);
         pinSource.setGeoJson(FeatureCollection.fromFeatures(points));
+        clusterSource.setGeoJson(FeatureCollection.fromFeatures(clusterFeatures));
     }
 
     private static void addPin(List<Feature> points, JSONObject place, boolean selected) {

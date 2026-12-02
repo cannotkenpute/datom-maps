@@ -128,7 +128,10 @@
       (is (every? (fn [c] (every? pin-ids (:ids c))) clusters))
       (is (every? (fn [c] (and (<= 39.951 (:lat c) 39.959)
                                (<= -75.161 (:lon c) -75.152)))
-                  clusters)))))
+                  clusters)))
+    ;; no viewport yet -> clustering is deferred, not applied to the whole city
+    (is (= 0 (core/start places-path search-path)))
+    (is (= [] (:clusters (event "start" {}))))))
 
 ;; The web app sorts place names with `name.localeCompare(name)` (ICU default
 ;; collation). The core must reproduce that ordering, including punctuation

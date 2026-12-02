@@ -144,7 +144,10 @@
     {:tab tab :query query :category category :categories categories
      :results (into [] (comp (take 80) (map places)) (sort-by order-keys matches))
      :pins visible-pins
-     :clusters (cluster-pins visible-pins bbox)
+     ;; Without a viewport there is no zoom context, so clustering the whole
+     ;; catalog into a fixed 12x12 grid would collapse it into a few city-scale
+     ;; cells. Defer clustering until the renderer reports a viewport.
+     :clusters (if viewport (cluster-pins visible-pins bbox) [])
      :selected (get by-id selected)}))
 
 (defn- transition [s type payload]
