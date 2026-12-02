@@ -12,10 +12,14 @@
   (let [match? (matcher q category source status)]
     (into [] (keep-indexed (fn [index row] (when (match? row) index))) rows)))
 
-(defn place-ids [rows input]
-  (let [q (str/lower-case (str/trim (or input "")))]
-    (if (empty? q)
-      []
-      (into [] (comp (filter (matcher q "" "" ""))
-                     (map #(nth % 4))
-                     (take 80)) rows))))
+(defn place-ids
+  ([rows input] (place-ids rows input (constantly true)))
+  ([rows input visible?]
+   (let [q (str/lower-case (str/trim (or input "")))]
+     (if (empty? q)
+       []
+       (into [] (comp (filter (matcher q "" "" ""))
+                      (map #(nth % 4))
+                      (filter visible?)
+                      (distinct)
+                      (take 80)) rows)))))

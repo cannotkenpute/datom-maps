@@ -28,9 +28,7 @@
 
 (defn- search [rows visible request]
   (try
-    (let [text (str/lower-case (:query request))]
-      (into [] (comp (map #(nth (nth rows %) 4)) (filter visible) (distinct) (take 80))
-            (query/matching-indices rows text "" "" "")))
+    (query/place-ids rows (:query request) visible)
     (catch Exception _ nil)))
 
 (defn- step [{:keys [catalog navigation filters origin] :as app} rows event a b]
