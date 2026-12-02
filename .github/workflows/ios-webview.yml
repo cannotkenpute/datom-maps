@@ -1,0 +1,31 @@
+name: Build datom.maps webview IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webview:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify runner and iPhoneOS SDK
+        run: |
+          set -euxo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+      - name: Build unsigned WebView app and package IPA
+        env:
+          IPA_RESOURCES: ''
+        run: |
+          sh ios/build-webview.sh
+          sh ios/ipa.sh ios/build-webview/DatomMaps.app ios/build-webview/DatomMaps-unsigned.ipa
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: datom-maps-webview-unsigned
+          path: ios/build-webview/DatomMaps-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0

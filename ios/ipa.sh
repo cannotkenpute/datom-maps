@@ -6,6 +6,13 @@ set -eu
 die() { printf 'ipa.sh: %s\n' "$*" >&2; exit 1; }
 ios_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 out=${BUILD_DIR:-$ios_dir/build}
+# Required bundle resources, space-separated. Empty means none (e.g. the
+# WebView shell has no bundled data). Unset falls back to the native app set.
+if [ "${IPA_RESOURCES+x}" = x ]; then
+    required=$IPA_RESOURCES
+else
+    required='places.json search.edn'
+fi
 check_only=0
 if [ "${1:-}" = --check ]; then
     [ $# -eq 2 ] || die 'usage: ipa.sh --check APP_PATH'
@@ -37,7 +44,7 @@ case "$commands" in *LC_CODE_SIGNATURE*) die 'executable is signed' ;; esac
 for f in _CodeSignature embedded.mobileprovision; do
     [ ! -e "$app/$f" ] && [ ! -L "$app/$f" ] || die "unexpected signing data: $f"
 done
-for f in places.json search.edn; do
+for f in $required; do
     [ -s "$app/$f" ] && [ ! -L "$app/$f" ] || die "missing bundle resource: $f"
 done
 [ "$check_only" = 0 ] || exit 0
