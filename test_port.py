@@ -1,4 +1,4 @@
-import os, subprocess, time, unittest, urllib.request
+import os, subprocess, sys, time, unittest, urllib.request
 from pathlib import Path
 
 class PortTest(unittest.TestCase):
@@ -6,7 +6,7 @@ class PortTest(unittest.TestCase):
         root = Path(__file__).resolve().parent
         port = '18886'
         env = dict(os.environ, DATOM_MAPS_PORT=port)
-        process = subprocess.Popen(['python', '-u', 'serve.py'], cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        process = subprocess.Popen([sys.executable, '-u', 'serve.py'], cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         try:
             for _ in range(80):
                 if process.poll() is not None:

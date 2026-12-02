@@ -19,6 +19,7 @@
     var save = document.createElement('button'); save.type = 'submit'; save.className = 'ja-secondary'; save.textContent = 'Save name'; form.append(label, save);
     var status = document.createElement('p'); status.className = 'ja-status'; status.setAttribute('role', 'status');
     panel.append(title, description, address, form, connect, status); root.append(toggle, panel); header.appendChild(root);
+    if (window.JoltWallet && typeof window.JoltWallet.init === 'function') window.JoltWallet.init(panel);
     var profile = document.querySelector('.guide-account');
     var view = 'menu', actions, settings, back, exit, manageWallet;
     if (profile) {
@@ -72,6 +73,10 @@
         form.hidden = !signedIn || view !== 'Your Profile';
         connect.hidden = signedIn ? view !== 'Logout' : !['menu', 'Your Profile', 'Wallet', 'Manage account'].includes(view);
         if (signedIn && !busy) connect.textContent = 'Logout';
+      }
+      if (window.JoltWallet) {
+        if (view === 'Wallet' && signedIn) window.JoltWallet.show(session.address);
+        else window.JoltWallet.hide();
       }
     }
     function close(restore) {

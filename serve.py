@@ -55,9 +55,9 @@ html = html[:a] + html[b:]
 a = html.index('  function setupContributions(')
 b = html.index('  function renderMarkers',a)
 html = html[:a] + html[b:]
-html = html.replace("      m.on('popupopen', function () { setupContributions(m, p); });\n", "      m.on('popupopen', function () { var popup = m.getPopup(); window.JoltContributions.attach(popup.getElement().querySelector('.leaflet-popup-content'), p.id, function () { popup.update(); }); });\n")
+html = html.replace("      m.on('popupopen', function () { setupContributions(m, p); });\n", "      m.on('popupopen', function () { var popup = m.getPopup(); window.JoltContributions.attach(popup.getElement().querySelector('.leaflet-popup-content'), p.id); });\n")
 html = html.replace('m.bindPopup(popupHTML(p));', 'm.placeData = p;\n      m.bindPopup(popupHTML(p), { maxWidth: 360, minWidth: 280, maxHeight: 460 });')
-html = html.replace('</head>', '<link rel="stylesheet" href="/maps/contributions-ui.css"><link rel="stylesheet" href="/maps/category-pills.css"><link rel="stylesheet" href="/maps/account-ui.css"><link rel="stylesheet" href="/maps/wallet-view.css"><script src="/maps/category-pills.js" defer></script><script src="/maps/pera-connect.js" defer></script><script src="/maps/account-adapter.js?v=1" defer></script><script src="/maps/qrcode.js" defer></script><script src="/maps/jsQR.js" defer></script><script src="/maps/wallet-view.js?v=1" defer></script><script src="/maps/account-ui.js?v=2" defer></script></head>', 1)
+html = html.replace('</head>', '<link rel="stylesheet" href="/maps/contributions-ui.css"><link rel="stylesheet" href="/maps/category-pills.css"><link rel="stylesheet" href="/maps/account-ui.css"><link rel="stylesheet" href="/maps/wallet-view.css"><script src="/maps/category-pills.js" defer></script><script src="/maps/pera-connect.js" defer></script><script src="/maps/account-adapter.js?v=1" defer></script><script src="/maps/qrcode.js" defer></script><script src="/maps/jsQR.js" defer></script><script src="/maps/algosdk.js" defer></script><script src="/maps/wallet-view.js?v=1" defer></script><script src="/maps/account-ui.js?v=2" defer></script></head>', 1)
 html = html.replace('<script src="/maps/bridge.js">', '<script src="/maps/contributions-ui.js"></script><script src="/maps/bridge.js">', 1)
 html = html.replace('      \'<a class="share-url" href="\' + esc(url) + \'">\' + esc(url) + \'</a>\' +\n', '', 1)
 html = html.replace("    function fallback() { status.textContent = 'Copy the link above to share.'; }", """    function fallback() {
@@ -245,5 +245,5 @@ class Handler(SimpleHTTPRequestHandler):
                 return str(LEGACY / rel)
         return str(ROOT / '__not_found__')
 
-ASSETS = {'map-explore.css', 'pera-connect.js', 'account-adapter.js', 'bridge.js', 'field-guide.css', 'contributions-ui.js', 'contributions-ui.css', 'category-pills.js', 'category-pills.css', 'account-ui.js', 'account-ui.css', 'place-sheet.js', 'place-sheet.css', 'wallet-view.js', 'wallet-view.css', 'qrcode.js', 'jsQR.js'}
+ASSETS = {'map-explore.css', 'pera-connect.js', 'account-adapter.js', 'bridge.js', 'field-guide.css', 'contributions-ui.js', 'contributions-ui.css', 'category-pills.js', 'category-pills.css', 'account-ui.js', 'account-ui.css', 'place-sheet.js', 'place-sheet.css', 'wallet-view.js', 'wallet-view.css', 'qrcode.js', 'jsQR.js', 'algosdk.js'}
 ThreadingHTTPServer(('127.0.0.1', int(os.environ.get('DATOM_MAPS_PORT', '8786'))), Handler).serve_forever()

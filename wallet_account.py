@@ -162,11 +162,11 @@ def build_payment(sender, to, amount, note=None):
     try:
         suggested = _algod_client().suggested_params()
         txn = transaction.PaymentTxn(sender, suggested, to, micro, note=note_bytes)
-        raw = encoding.msgpack_encode(txn)
-        if isinstance(raw, str):  # algosdk 2.x returns latin-1 str on py3
-            raw = raw.encode('latin-1')
+        unsigned = encoding.msgpack_encode(txn)  # base64 str in algosdk 2.x
+        if isinstance(unsigned, (bytes, bytearray)):
+            unsigned = base64.b64encode(unsigned).decode('ascii')
         return {
-            'unsigned': base64.b64encode(raw).decode('ascii'),
+            'unsigned': unsigned,
             'txid': txn.get_txid(),
             'to': to,
             'amount': micro / MICRO_ALGO,
