@@ -112,7 +112,17 @@ jobs:
           # build.ss reads JOLT_CHEZ before falling back to `chez` on PATH,
           # which is absent on the runner (the failure this fixes).
           host="$WORK/chez-v10.4.1/ta6le"
+          # On a cache-hit run pack.sh short-circuits without rebuilding the host
+          # Chez compiler, and the cache does not reliably carry its boot image.
+          # If the compiler or its scheme.boot is missing, drop the pack gate and
+          # rebuild so `jolt build --target` has a working host Chez.
+          if [ ! -x "$host/bin/ta6le/scheme" ] || [ ! -f "$host/boot/ta6le/scheme.boot" ]; then
+            echo "host Chez compiler incomplete; forcing full Chez rebuild"
+            rm -f "$WORK/pack/$TARGET_MACHINE-api$API/link-libs"
+            sh tools/android/pack.sh
+          fi
           test -x "$host/bin/ta6le/scheme"
+          test -f "$host/boot/ta6le/scheme.boot"
           echo "JOLT_CHEZ=$host/bin/ta6le/scheme" >> "$GITHUB_ENV"
           echo "SCHEMEHEAPDIRS=$host/boot/ta6le" >> "$GITHUB_ENV"
 
