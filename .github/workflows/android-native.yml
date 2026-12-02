@@ -31,10 +31,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: target-pack
         with:
-          path: ~/.cache/raylib-android/pack
-          key: bionic-chez-10.4.1-ndk-28.2-arm64-api26-v1
+          path: |
+            ~/.cache/raylib-android/pack
+            ~/.cache/raylib-android/chez-v10.4.1/ta6le/bin
+            ~/.cache/raylib-android/chez-v10.4.1/ta6le/boot
+          key: bionic-chez-10.4.1-ndk-28.2-arm64-api26-v2
       - name: Install toolchains
         shell: bash
         run: |
@@ -78,7 +82,20 @@ jobs:
           sed -i 's/find "\$1\/toolchains\/llvm\/prebuilt"/find -L "$1\/toolchains\/llvm\/prebuilt"/' tools/android/common.sh
       - name: Build Android Bionic target pack
         working-directory: android-host
-        run: sh tools/android/pack.sh
+        run: |
+          sh tools/android/pack.sh
+          host="$WORK/chez-v10.4.1/ta6le"
+          test -x "$host/bin/ta6le/scheme"
+          echo "JOLT_CHEZ=$host/bin/ta6le/scheme" >> "$GITHUB_ENV"
+          echo "SCHEMEHEAPDIRS=$host/boot/ta6le" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        if: steps.target-pack.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cache/raylib-android/pack
+            ~/.cache/raylib-android/chez-v10.4.1/ta6le/bin
+            ~/.cache/raylib-android/chez-v10.4.1/ta6le/boot
+          key: ${{ steps.target-pack.outputs.cache-primary-key }}
       - name: Cross-compile app and package debuggable APK
         working-directory: android-host
         env:
