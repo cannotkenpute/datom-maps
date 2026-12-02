@@ -6,13 +6,13 @@
 #import <math.h>
 #import <string.h>
 
-// Bridge contract: register on the main thread before calling run, also on
-// the main thread. A query is borrowed UTF-8, valid until callback return.
-// Emit each matching catalog ID synchronously on that same thread, in rank
-// order. Native copies each result; no callback means search is unavailable.
+// Register before run. Both directions borrow UTF-8 until return. Every event
+// and its streamed render output run synchronously on the UIKit main thread.
 #define DATOM_EXPORT __attribute__((visibility("default")))
-static void (*SearchCallback)(const char *query);
-static NSMutableOrderedSet<NSString *> *ActiveMatches;
+extern void datom_maps_show_contributions(UIViewController *, NSString *) __attribute__((weak_import));
+extern void datom_maps_show_wallet(UIViewController *) __attribute__((weak_import));
+static void (*NavigationCallback)(const char *, const char *, const char *, const char *, const char *);
+static NSMutableDictionary<NSString *, NSMutableArray<NSString *> *> *NavigationOutput;
 
 // The cached UTF-8 pointer remains valid for the life of the process.
 DATOM_EXPORT const char *datom_maps_search_index_path(void) {
@@ -26,14 +26,17 @@ DATOM_EXPORT const char *datom_maps_search_index_path(void) {
     return utf8Path;
 }
 
-DATOM_EXPORT void datom_maps_set_search(void (*callback)(const char *query)) {
-    if ([NSThread isMainThread]) SearchCallback = callback;
+DATOM_EXPORT void datom_maps_set_navigation(void (*callback)(const char *, const char *, const char *, const char *, const char *)) {
+    if ([NSThread isMainThread]) NavigationCallback = callback;
 }
 
-DATOM_EXPORT void datom_maps_search_result(const char *placeID) {
-    if (![NSThread isMainThread] || !ActiveMatches || !placeID) return;
-    NSString *identifier = [NSString stringWithUTF8String:placeID];
-    if (identifier.length) [ActiveMatches addObject:identifier];
+DATOM_EXPORT void datom_maps_navigation_output(const char *kind, const char *value) {
+    if (![NSThread isMainThread] || !NavigationOutput || !kind || !value) return;
+    NSString *key = [NSString stringWithUTF8String:kind];
+    NSString *text = [NSString stringWithUTF8String:value];
+    if (!key || !text) return;
+    if (!NavigationOutput[key]) NavigationOutput[key] = [NSMutableArray array];
+    [NavigationOutput[key] addObject:text];
 }
 
 static NSString *Text(id value) {
@@ -46,6 +49,23 @@ static BOOL CoordinateValue(id value) {
         isfinite([value doubleValue]);
 }
 
+// Extract only the transport origin; Jolt authorizes it and decodes the raw path.
+static NSString *HTTPSOrigin(NSURLComponents *url) {
+    if (![url.scheme.lowercaseString isEqualToString:@"https"] || !url.host.length || url.user || url.password) return nil;
+    NSURLComponents *origin = [NSURLComponents new];
+    origin.scheme = @"https";
+    origin.host = url.host.lowercaseString;
+    if (url.port && url.port.integerValue != 443) origin.port = url.port;
+    return origin.string;
+}
+
+@interface DMPlace : MKPointAnnotation
+@property(nonatomic, copy) NSString *placeID;
+@property(nonatomic, copy) NSDictionary *row;
+@end
+@implementation DMPlace
+@end
+
 @interface DMMapController : UIViewController <UISearchBarDelegate, UITableViewDataSource,
     UITableViewDelegate, MKMapViewDelegate, CLLocationManagerDelegate>
 @property(nonatomic, strong) MKMapView *map;
@@ -53,14 +73,35 @@ static BOOL CoordinateValue(id value) {
 @property(nonatomic, strong) UILabel *status;
 @property(nonatomic, strong) UITableView *table;
 @property(nonatomic, strong) UIButton *locateButton;
-@property(nonatomic, strong) NSDictionary<NSString *, MKPointAnnotation *> *places;
-@property(nonatomic, strong) NSArray<MKPointAnnotation *> *results;
+@property(nonatomic, copy) NSDictionary<NSString *, DMPlace *> *places;
+@property(nonatomic, copy) NSArray<DMPlace *> *results;
+@property(nonatomic, copy) NSSet<NSString *> *visibleIDs;
+@property(nonatomic, copy) NSString *selectedID;
+@property(nonatomic, strong) UILabel *detailText;
+@property(nonatomic, strong) UIStackView *detail;
+@property(nonatomic, strong) UIButton *shareButton;
+@property(nonatomic, copy) NSDictionary<NSString *, UIButton *> *filterButtons;
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSArray<NSString *> *> *filterOptions;
 @property(nonatomic, strong) CLLocationManager *locationManager;
 @property(nonatomic) BOOL awaitingAuthorization;
 @property(nonatomic) BOOL fittedCatalog;
+@property(nonatomic) BOOL rendering;
+- (BOOL)openPlaceURL:(NSURL *)url;
+- (NSDictionary *)dispatchEvent:(NSString *)type first:(NSString *)first second:(NSString *)second;
+- (void)refreshFilterMenus:(NSDictionary *)snapshot;
 @end
 
 @implementation DMMapController
+
+- (UIButton *)button:(NSString *)title action:(SEL)action {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:title forState:UIControlStateNormal];
+    button.titleLabel.adjustsFontSizeToFitWidth = YES;
+    button.titleLabel.minimumScaleFactor = 0.7;
+    [button.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    if (action) [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -93,8 +134,35 @@ static BOOL CoordinateValue(id value) {
     [self.locateButton setTitle:@"My Location" forState:UIControlStateNormal];
     [self.locateButton addTarget:self action:@selector(locate:) forControlEvents:UIControlEventTouchUpInside];
 
+    UIButton *account = [self button:@"Account" action:@selector(account:)];
+    UIStackView *bottom = [[UIStackView alloc] initWithArrangedSubviews:@[self.locateButton, account]];
+    bottom.distribution = UIStackViewDistributionFillEqually;
+
+    self.filterOptions = [NSMutableDictionary dictionary];
+    self.filterButtons = @{@"category": [self button:@"Category" action:NULL],
+                           @"source": [self button:@"Source" action:NULL],
+                           @"status": [self button:@"Status" action:NULL]};
+    UIStackView *filters = [[UIStackView alloc] initWithArrangedSubviews:@[
+        self.filterButtons[@"category"], self.filterButtons[@"source"], self.filterButtons[@"status"],
+        [self button:@"Reset" action:@selector(reset:)]
+    ]];
+    filters.distribution = UIStackViewDistributionFillEqually;
+    self.detailText = [UILabel new];
+    self.detailText.numberOfLines = 5;
+    self.detailText.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    self.detailText.adjustsFontForContentSizeCategory = YES;
+    self.shareButton = [self button:@"Share" action:@selector(share:)];
+    UIStackView *detailActions = [[UIStackView alloc] initWithArrangedSubviews:@[
+        self.shareButton, [self button:@"Contributions" action:@selector(contributions:)],
+        [self button:@"Close" action:@selector(closePlace:)]
+    ]];
+    detailActions.distribution = UIStackViewDistributionFillEqually;
+    self.detail = [[UIStackView alloc] initWithArrangedSubviews:@[self.detailText, detailActions]];
+    self.detail.axis = UILayoutConstraintAxisVertical;
+    self.detail.hidden = YES;
+
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        self.search, self.status, self.map, self.table, self.locateButton
+        self.search, filters, self.status, self.map, self.table, self.detail, bottom
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -111,80 +179,230 @@ static BOOL CoordinateValue(id value) {
         tableHeight
     ]];
     [self loadCatalog];
-    self.search.userInteractionEnabled = self.places.count > 0 && SearchCallback != NULL;
-    self.search.alpha = self.search.userInteractionEnabled ? 1.0 : 0.55;
-    if (!self.places.count) self.status.text = @"No places could be loaded from places.json.";
-    else if (!SearchCallback) self.status.text = @"Search unavailable: Jolt is not connected.";
-    self.status.hidden = self.status.text.length == 0;
+    NSString *configured = Text([NSBundle.mainBundle objectForInfoDictionaryKey:@"DatomMapsWebOrigin"]);
+    NSURLComponents *components = configured ? [NSURLComponents componentsWithString:configured] : nil;
+    NSString *origin = (!components.path.length || [components.path isEqualToString:@"/"]) &&
+        !components.query && !components.fragment ? HTTPSOrigin(components) : nil;
+    [self dispatchEvent:@"start" first:origin second:nil];
 }
 
 - (void)loadCatalog {
     NSURL *url = [NSBundle.mainBundle URLForResource:@"places" withExtension:@"json"];
     NSData *data = url ? [NSData dataWithContentsOfURL:url options:0 error:NULL] : nil;
     id catalog = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
-    NSMutableDictionary<NSString *, MKPointAnnotation *> *places = [NSMutableDictionary dictionary];
+    NSMutableDictionary<NSString *, DMPlace *> *places = [NSMutableDictionary dictionary];
     if ([catalog isKindOfClass:NSArray.class]) {
         for (id item in catalog) {
             if (![item isKindOfClass:NSDictionary.class]) continue;
             NSDictionary *row = item;
             NSString *identifier = Text(row[@"id"]);
-            if (!identifier.length || places[identifier] ||
+            if (!identifier.length || !identifier.UTF8String ||
+                [identifier lengthOfBytesUsingEncoding:NSUTF8StringEncoding] != strlen(identifier.UTF8String) || places[identifier] ||
                 !CoordinateValue(row[@"lat"]) || !CoordinateValue(row[@"lon"])) continue;
             CLLocationCoordinate2D coordinate = CLLocationCoordinate2DMake([row[@"lat"] doubleValue], [row[@"lon"] doubleValue]);
             if (!CLLocationCoordinate2DIsValid(coordinate)) continue;
-            MKPointAnnotation *place = [MKPointAnnotation new];
+            DMPlace *place = [DMPlace new];
+            place.placeID = identifier;
+            place.row = row;
             place.coordinate = coordinate;
             NSString *name = Text(row[@"name"]);
             place.title = name.length ? name : @"Unnamed place";
             place.subtitle = Text(row[@"address"]);
             places[identifier] = place;
+            if (NavigationCallback) NavigationCallback("catalog-place", identifier.UTF8String,
+                (Text(row[@"category_group"]) ?: @"").UTF8String,
+                (Text(row[@"source"]) ?: @"").UTF8String,
+                (Text(row[@"status"]) ?: @"").UTF8String);
         }
     }
     self.places = [places copy];
-    [self.map addAnnotations:self.places.allValues];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if (self.places.count && !self.fittedCatalog) {
-        [self.map showAnnotations:self.places.allValues animated:NO];
+    if (self.visibleIDs.count && !self.fittedCatalog && !self.selectedID) {
+        [self.map showAnnotations:self.map.annotations animated:NO];
         self.fittedCatalog = YES;
     }
 }
 
-- (void)showResults:(NSArray<MKPointAnnotation *> *)results message:(NSString *)message {
+- (void)showResults:(NSArray<DMPlace *> *)results message:(NSString *)message {
+    BOOL changed = ![self.results isEqualToArray:results];
     self.results = results;
     self.table.hidden = results.count == 0;
-    [self.table reloadData];
-    if (results.count) [self.table setContentOffset:CGPointZero animated:NO];
+    if (changed) {
+        [self.table reloadData];
+        if (results.count) [self.table setContentOffset:CGPointZero animated:NO];
+    }
     self.status.text = message;
     self.status.hidden = message.length == 0;
 }
 
+- (void)refreshFilterMenus:(NSDictionary *)snapshot {
+    NSDictionary *labels = @{@"category": @"Category", @"source": @"Source", @"status": @"Status"};
+    NSDictionary *display = @{@"open": @"Open", @"permanently_closed": @"Closed", @"unknown": @"Unknown",
+                              @"overture": @"Overture", @"osm": @"OpenStreetMap"};
+    __weak DMMapController *controller = self;
+    for (NSString *field in self.filterButtons) {
+        UIButton *button = self.filterButtons[field];
+        NSArray *options = snapshot[[field stringByAppendingString:@"-option"]];
+        if (options) self.filterOptions[field] = options;
+        NSString *active = [snapshot[field] firstObject] ?: @"";
+        NSString *title = active.length ? (display[active] ?: active) : labels[field];
+        [button setTitle:title forState:UIControlStateNormal];
+        button.accessibilityLabel = [NSString stringWithFormat:@"%@: %@", labels[field], active.length ? title : @"All"];
+        button.enabled = self.filterOptions[field].count > 0;
+        NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+        for (NSString *value in [@[@""] arrayByAddingObjectsFromArray:(self.filterOptions[field] ?: @[])]) {
+            NSString *label = value.length ? (display[value] ?: value) : @"All";
+            UIAction *action = [UIAction actionWithTitle:label image:nil identifier:nil handler:^(__kindof UIAction *item) {
+                [controller.search resignFirstResponder];
+                [controller dispatchEvent:@"filter" first:field second:value];
+            }];
+            action.state = [active isEqualToString:value] ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [actions addObject:action];
+        }
+        button.menu = [UIMenu menuWithTitle:labels[field] children:actions];
+        button.showsMenuAsPrimaryAction = YES;
+    }
+}
+
+- (NSDictionary *)dispatchEvent:(NSString *)type first:(NSString *)first second:(NSString *)second {
+    if (self.rendering || NavigationOutput) return @{};
+    if (!NavigationCallback) {
+        [self showResults:@[] message:@"Navigation unavailable: Jolt is not connected."];
+        self.search.userInteractionEnabled = NO;
+        return @{};
+    }
+    NavigationOutput = [NSMutableDictionary dictionary];
+    NavigationCallback(type.UTF8String, (first ?: @"").UTF8String, (second ?: @"").UTF8String, "", "");
+    NSDictionary *snapshot = NavigationOutput;
+    NavigationOutput = nil;
+    self.rendering = YES;
+    NSDictionary *messages = @{@"search-unavailable": @"The bundled search index is unavailable.",
+                                @"catalog-unavailable": @"No places could be loaded from places.json.",
+                                @"no-matches": @"No matching places.",
+                                @"catalog-mismatch": @"No search results match the bundled catalog.",
+                                @"place-not-found": @"The linked place is not in the bundled catalog.",
+                                @"invalid-link": @"This is not a valid Datom Maps place link.",
+                                @"navigation-error": @"Jolt could not complete this navigation action."};
+    NSString *status = [snapshot[@"status"] lastObject] ?: @"navigation-error";
+    if (!snapshot[@"selected"] || [status isEqualToString:@"navigation-error"]) {
+        self.status.text = messages[status] ?: messages[@"navigation-error"];
+        self.status.hidden = NO;
+        self.rendering = NO;
+        return snapshot;
+    }
+
+    if ([type isEqualToString:@"start"] || [type isEqualToString:@"filter"] ||
+        [type isEqualToString:@"clear"] || [type isEqualToString:@"open-link"]) [self refreshFilterMenus:snapshot];
+    NSString *query = [snapshot[@"query"] firstObject];
+    if (query && ![self.search.text isEqualToString:query] && !self.search.searchTextField.markedTextRange) self.search.text = query;
+
+    NSSet *pins = [NSSet setWithArray:snapshot[@"pin"] ?: @[]];
+    BOOL pinsChanged = ![pins isEqualToSet:(self.visibleIDs ?: [NSSet set])];
+    if (pinsChanged) {
+        NSMutableArray *removed = [NSMutableArray array], *added = [NSMutableArray array];
+        for (NSString *identifier in self.visibleIDs) if (![pins containsObject:identifier] && self.places[identifier]) [removed addObject:self.places[identifier]];
+        for (NSString *identifier in pins) if (![self.visibleIDs containsObject:identifier] && self.places[identifier]) [added addObject:self.places[identifier]];
+        [self.map removeAnnotations:removed];
+        [self.map addAnnotations:added];
+        self.visibleIDs = pins;
+    }
+    NSMutableArray *results = [NSMutableArray array];
+    for (NSString *identifier in snapshot[@"result"]) if (self.places[identifier]) [results addObject:self.places[identifier]];
+    [self showResults:results message:messages[status]];
+
+    NSString *identifier = [snapshot[@"selected"] firstObject];
+    DMPlace *place = identifier.length ? self.places[identifier] : nil;
+    BOOL selectionChanged = ![(self.selectedID ?: @"") isEqualToString:(place.placeID ?: @"")];
+    if (selectionChanged && self.selectedID) [self.map deselectAnnotation:self.places[self.selectedID] animated:NO];
+    self.selectedID = place.placeID;
+    self.detail.hidden = !place;
+    if (place && selectionChanged) {
+        NSMutableArray *lines = [NSMutableArray arrayWithObject:place.title];
+        for (NSString *key in @[@"address", @"category_group", @"opening_hours", @"phone"]) {
+            NSString *text = Text(place.row[key]);
+            if (text.length) [lines addObject:text];
+        }
+        self.detailText.text = [lines componentsJoinedByString:@"\n"];
+        [self.view layoutIfNeeded];
+        [self.map setRegion:MKCoordinateRegionMakeWithDistance(place.coordinate, 550, 550) animated:NO];
+        [self.map selectAnnotation:place animated:NO];
+        self.fittedCatalog = YES;
+    } else if (!place && pinsChanged && self.fittedCatalog && pins.count) {
+        [self.map showAnnotations:self.map.annotations animated:YES];
+    }
+    self.rendering = NO;
+    return snapshot;
+}
+
+- (void)mapView:(MKMapView *)mapView didSelectAnnotationView:(MKAnnotationView *)view {
+    if (![view.annotation isKindOfClass:DMPlace.class] || self.rendering) return;
+    DMPlace *place = (DMPlace *)view.annotation;
+    if (![self.selectedID isEqualToString:place.placeID])
+        [self dispatchEvent:@"select-pin" first:place.placeID second:nil];
+}
+
+- (void)reset:(UIButton *)sender {
+    [self.search resignFirstResponder];
+    [self dispatchEvent:@"clear" first:nil second:nil];
+}
+
+- (void)closePlace:(UIButton *)sender {
+    [self dispatchEvent:@"dismiss-place" first:nil second:nil];
+}
+
+- (void)showNotice:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)share:(UIButton *)sender {
+    NSDictionary *snapshot = [self dispatchEvent:@"share" first:nil second:nil];
+    NSString *link = [snapshot[@"share"] firstObject];
+    NSURL *url = link ? [NSURL URLWithString:link] : nil;
+    if (!url) {
+        if (snapshot[@"share-unavailable"]) [self showNotice:@"Share unavailable" message:@"This build has no configured Datom Maps web origin."];
+        return;
+    }
+    UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
+    sheet.popoverPresentationController.sourceView = sender;
+    sheet.popoverPresentationController.sourceRect = sender.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)contributions:(UIButton *)sender {
+    if (!self.selectedID) return;
+    if (datom_maps_show_contributions) datom_maps_show_contributions(self, self.selectedID);
+    else [self showNotice:@"Contributions unavailable" message:@"This build does not link the contributions adapter."];
+}
+
+- (void)account:(UIButton *)sender {
+    [self.search resignFirstResponder];
+    if (datom_maps_show_wallet) datom_maps_show_wallet(self);
+    else [self showNotice:@"Account unavailable" message:@"This build does not link the wallet adapter."];
+}
+
+- (BOOL)openPlaceURL:(NSURL *)url {
+    [self loadViewIfNeeded];
+    NSURLComponents *components = [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+    NSString *origin = HTTPSOrigin(components);
+    if (!origin && [components.scheme.lowercaseString isEqualToString:@"datom-maps"] &&
+        !components.host.length && !components.user && !components.password && !components.port) origin = @"datom-maps:";
+    NSDictionary *snapshot = [self dispatchEvent:@"open-link" first:origin second:components.percentEncodedPath];
+    NSString *status = [snapshot[@"status"] lastObject];
+    return snapshot[@"selected"] && ![@[@"invalid-link", @"navigation-error"] containsObject:(status ?: @"navigation-error")];
+}
+
 - (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
-    [self showResults:@[] message:nil];
+    [self dispatchEvent:@"edit-query" first:searchText second:nil];
 }
 
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
     [searchBar resignFirstResponder];
-    NSString *query = [searchBar.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!query.length || ActiveMatches) return;
-    if (!SearchCallback) {
-        [self showResults:@[] message:@"Search unavailable: Jolt is not connected."];
-        return;
-    }
-    ActiveMatches = [NSMutableOrderedSet orderedSet];
-    SearchCallback(query.UTF8String);
-    NSArray<NSString *> *identifiers = ActiveMatches.array;
-    ActiveMatches = nil;
-    NSMutableArray<MKPointAnnotation *> *matches = [NSMutableArray array];
-    for (NSString *identifier in identifiers) {
-        MKPointAnnotation *place = self.places[identifier];
-        if (place) [matches addObject:place];
-    }
-    NSString *message = nil;
-    if (!matches.count) message = identifiers.count ? @"No Jolt results match the bundled catalog." : @"No matching places.";
-    [self showResults:matches message:message];
+    [self dispatchEvent:@"submit-search" first:nil second:nil];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -204,17 +422,14 @@ static BOOL CoordinateValue(id value) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    MKPointAnnotation *place = self.results[indexPath.row];
-    [self showResults:@[] message:nil];
-    [self.view layoutIfNeeded];
-    [self.map setRegion:MKCoordinateRegionMakeWithDistance(place.coordinate, 550, 550) animated:NO];
-    [self.map selectAnnotation:place animated:YES];
+    if (indexPath.row < (NSInteger)self.results.count)
+        [self dispatchEvent:@"select-result" first:self.results[indexPath.row].placeID second:nil];
 }
 
 - (MKAnnotationView *)mapView:(MKMapView *)mapView viewForAnnotation:(id<MKAnnotation>)annotation {
-    if (![annotation isKindOfClass:MKPointAnnotation.class]) return nil;
+    if (![annotation isKindOfClass:DMPlace.class]) return nil;
     MKMarkerAnnotationView *marker = (MKMarkerAnnotationView *)[mapView dequeueReusableAnnotationViewWithIdentifier:@"Place" forAnnotation:annotation];
-    marker.canShowCallout = YES;
+    marker.canShowCallout = NO;
     return marker;
 }
 
@@ -279,7 +494,19 @@ static BOOL CoordinateValue(id value) {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
     self.window.rootViewController = [DMMapController new];
     [self.window makeKeyAndVisible];
+    NSURL *url = options[UIApplicationLaunchOptionsURLKey];
+    if (url) [(DMMapController *)self.window.rootViewController openPlaceURL:url];
     return YES;
+}
+
+- (BOOL)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary *)options {
+    return [(DMMapController *)self.window.rootViewController openPlaceURL:url];
+}
+
+- (BOOL)application:(UIApplication *)application continueUserActivity:(NSUserActivity *)activity
+ restorationHandler:(void (^)(NSArray<id<UIUserActivityRestoring>> *))restorationHandler {
+    if (![activity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] || !activity.webpageURL) return NO;
+    return [(DMMapController *)self.window.rootViewController openPlaceURL:activity.webpageURL];
 }
 @end
 

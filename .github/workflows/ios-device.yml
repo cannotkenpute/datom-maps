@@ -34,7 +34,7 @@ jobs:
       - name: Check catalog and compiled host bridge
         run: |
           python3 -m unittest test_ios_catalog
-          (cd ios && jolt test-search.clj)
+          sh ios/test-jolt.sh
           sh ios/smoke-host.sh
       - name: Build the iPhoneOS Jolt target pack
         run: |

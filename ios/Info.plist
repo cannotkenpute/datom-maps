@@ -14,6 +14,8 @@
     <key>MinimumOSVersion</key><string>15.0</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Center the map on your current location when you tap My Location.</string>
+    <key>CFBundleURLTypes</key>
+    <array><dict><key>CFBundleURLSchemes</key><array><string>datom-maps</string></array></dict></array>
     <key>UILaunchScreen</key><dict/>
 </dict>
 </plist>
