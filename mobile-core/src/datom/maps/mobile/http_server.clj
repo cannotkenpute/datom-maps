@@ -1,0 +1,194 @@
+(ns datom.maps.mobile.http-server
+  (:require [datom.maps.mobile.ffi :as ffi]
+            [jolt-http.server :as server]))
+
+(def app-html
+  "<!doctype html>
+<html lang=\"en\">
+<head>
+<meta charset=\"utf-8\">
+<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">
+<title>datom.maps — Jolt Mobile</title>
+<link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#e6ecdf;color:#202124}
+.app{position:relative;width:100%;max-width:430px;height:100dvh;margin:0 auto;display:flex;flex-direction:column;background:#e6ecdf;box-shadow:0 0 32px rgba(0,0,0,.12);overflow:hidden}
+#map{flex:1;width:100%;z-index:1}
+.top{position:absolute;top:0;left:0;right:0;z-index:500;padding:12px 12px 0;pointer-events:none;display:flex;flex-direction:column;gap:8px}
+.top>*{pointer-events:auto}
+.search-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+.search-pill{flex:1;min-width:0;height:46px;border-radius:24px;background:#fff;box-shadow:0 2px 8px rgba(32,33,36,.22);display:flex;align-items:center;padding:0 14px;gap:8px}
+.search-pill input{flex:1;min-width:0;border:0;outline:0;font:15px inherit;background:transparent}
+.profile-btn{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#d3e3fd;color:#0b57d0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(32,33,36,.22)}
+.pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+.pills::-webkit-scrollbar{display:none}
+.pill{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid #dadce0;background:#fff;color:#202124;font:500 13px inherit;cursor:pointer;white-space:nowrap;box-shadow:0 1px 4px rgba(32,33,36,.12)}
+.pill.active{background:#d3e3fd;color:#0b57d0;border-color:transparent}
+.nav{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border-top:1px solid #dadce0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:500}
+.nav button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px;border-radius:12px;color:#5f6368;font:600 11px inherit;cursor:pointer}
+.nav button.active{color:#0b57d0}
+.nav button.active .ic{background:#d3e3fd;border-radius:16px;padding:2px 14px}
+.sheet{position:absolute;left:0;right:0;bottom:62px;max-height:55%;background:#fff;border-radius:20px 20px 0 0;box-shadow:0 -4px 20px rgba(32,33,36,.2);z-index:600;display:none;flex-direction:column;padding:10px 18px 18px;overflow:auto}
+.sheet.open{display:flex}
+.handle{width:38px;height:4px;border-radius:2px;background:#dadce0;margin:0 auto 10px;flex:none}
+.sheet-hdr{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sheet h2{margin:0;font-size:20px}
+.muted{color:#5f6368;font-size:13px;margin-top:4px}
+.close-btn{border:0;background:#f1f3f4;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:16px;flex:none}
+.actions{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.chip{padding:8px 14px;border-radius:18px;border:1px solid #dadce0;background:#fff;color:#0b57d0;font:600 13px inherit;cursor:pointer}
+.list-pane{position:absolute;inset:108px 0 62px 0;background:#fff;z-index:450;overflow:auto;padding:8px 12px;display:none}
+.list-pane.open{display:block}
+.card{padding:12px;border-bottom:1px solid #eee;cursor:pointer}
+</style>
+</head>
+<body>
+<div class=\"app\">
+  <div class=\"top\">
+    <div class=\"search-row\">
+      <div class=\"search-pill\">
+        <span>&#128269;</span>
+        <input id=\"q\" type=\"search\" placeholder=\"Search name, brand, category, address…\">
+        <button id=\"viewBtn\" class=\"chip\" style=\"padding:4px 10px;font-size:12px\">List</button>
+      </div>
+      <button id=\"profileBtn\" class=\"profile-btn\" title=\"You\">U</button>
+    </div>
+    <div id=\"pills\" class=\"pills\"></div>
+  </div>
+  <div id=\"map\"></div>
+  <div id=\"list\" class=\"list-pane\"></div>
+  <div id=\"sheet\" class=\"sheet\">
+    <div class=\"handle\"></div>
+    <div class=\"sheet-hdr\">
+      <div><h2 id=\"sTitle\"></h2><div id=\"sSub\" class=\"muted\"></div></div>
+      <button id=\"sClose\" class=\"close-btn\">&times;</button>
+    </div>
+    <div id=\"sBody\" style=\"margin-top:12px\"></div>
+  </div>
+  <nav class=\"nav\">
+    <button data-tab=\"explore\" class=\"active\"><span class=\"ic\">&#128506;</span>Explore</button>
+    <button data-tab=\"you\"><span class=\"ic\">&#128100;</span>You</button>
+    <button data-tab=\"contribute\"><span class=\"ic\">&#10133;</span>Contribute</button>
+  </nav>
+</div>
+<script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>
+<script>
+const map = L.map('map', {zoomControl:true}).setView([39.9552, -75.1560], 15);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'&copy; OpenStreetMap'}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+let vm = null;
+
+async function dispatch(ev){
+  const r = await fetch('/dispatch', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(ev)});
+  vm = await r.json();
+  render();
+}
+async function boot(){
+  const r = await fetch('/view-model');
+  vm = await r.json();
+  render();
+}
+function render(){
+  if(!vm) return;
+  const tb = vm.top_bar || {};
+  const qEl = document.getElementById('q');
+  if(document.activeElement !== qEl) qEl.value = tb.search_query || '';
+  document.getElementById('viewBtn').textContent = tb.view_mode === 'list' ? 'Map' : 'List';
+  const pillsEl = document.getElementById('pills');
+  pillsEl.innerHTML = '';
+  (tb.categories || []).forEach(c => {
+    const b = document.createElement('button');
+    b.className = 'pill' + (c === tb.active_category ? ' active' : '');
+    b.textContent = c;
+    b.onclick = () => dispatch({type:'category', value:c});
+    pillsEl.appendChild(b);
+  });
+  const markers = (vm.map && vm.map.markers) || [];
+  layer.clearLayers();
+  markers.slice(0, 300).forEach(m => {
+    L.circleMarker([m.lat, m.lng], {radius:7, color:'#0b57d0', fillColor:'#fff', fillOpacity:1, weight:2})
+      .on('click', () => dispatch({type:'select-place', id:m.id}))
+      .addTo(layer);
+  });
+  const listEl = document.getElementById('list');
+  listEl.classList.toggle('open', tb.view_mode === 'list');
+  if(tb.view_mode === 'list'){
+    listEl.innerHTML = markers.slice(0, 100).map(m => `<div class=\"card\" data-id=\"${m.id}\"><strong>${m.name}</strong></div>`).join('');
+    listEl.querySelectorAll('.card').forEach(el => el.onclick = () => dispatch({type:'select-place', id:el.dataset.id}));
+  }
+  document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === (vm.bottom_bar && vm.bottom_bar.active_tab)));
+  const sh = document.getElementById('sheet');
+  const ps = vm.place_sheet || {};
+  const ys = vm.you_sheet || {};
+  const cs = vm.contribute_sheet || {};
+  if(ps.visible && ps.place){
+    sh.classList.add('open');
+    document.getElementById('sTitle').textContent = ps.place.name || '';
+    document.getElementById('sSub').textContent = [ps.place.category_group || ps.place.category, ps.place.address].filter(Boolean).join(' · ');
+    document.getElementById('sBody').innerHTML = `<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:'open-directions',id:'${ps.place.id}'})\">Directions</button><button class=\"chip\" onclick=\"dispatch({type:'share',id:'${ps.place.id}'})\">Share</button></div>`;
+  } else if (ys.visible) {
+    sh.classList.add('open');
+    document.getElementById('sTitle').textContent = 'You & Wallet';
+    document.getElementById('sSub').textContent = 'Powered by shared mobile-core Jolt state';
+    document.getElementById('sBody').innerHTML = '<div class=\"muted\">Guest mode active.</div>';
+  } else if (cs.visible) {
+    sh.classList.add('open');
+    document.getElementById('sTitle').textContent = 'Contribute';
+    document.getElementById('sSub').textContent = 'Select a place on the map to submit a review or photo.';
+    document.getElementById('sBody').innerHTML = '';
+  } else {
+    sh.classList.remove('open');
+  }
+}
+document.getElementById('q').addEventListener('input', e => dispatch({type:'search', value:e.target.value}));
+document.getElementById('viewBtn').onclick = () => dispatch({type:'view-mode', value: vm && vm.top_bar && vm.top_bar.view_mode === 'list' ? 'map' : 'list'});
+document.getElementById('profileBtn').onclick = () => dispatch({type:'tab', value:'you'});
+document.getElementById('sClose').onclick = () => dispatch(vm && vm.bottom_bar && vm.bottom_bar.active_tab !== 'explore' ? {type:'tab', value:'explore'} : {type:'dismiss-place'});
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => dispatch({type:'tab', value:b.dataset.tab}));
+boot();
+</script>
+</body>
+</html>")
+
+(defn handler [{:keys [method target body]}]
+  (let [path (first (.split (or target "/") "\\?"))]
+    (cond
+      (= path "/health")
+      {:status 200
+       :headers {"Content-Type" "text/plain"}
+       :body "ok"}
+
+      (and (= method :get) (= path "/"))
+      {:status 200
+       :headers {"Content-Type" "text/html; charset=utf-8"}
+       :body app-html}
+
+      (and (= method :get) (= path "/view-model"))
+      {:status 200
+       :headers {"Content-Type" "application/json; charset=utf-8"}
+       :body (or (ffi/snapshot-json) "{}")}
+
+      (and (= method :post) (= path "/dispatch"))
+      (let [payload (cond
+                      (nil? body) "{}"
+                      (string? body) body
+                      :else (String. ^bytes body "UTF-8"))
+            rc (ffi/dispatch! payload)]
+        {:status (if (zero? rc) 200 400)
+         :headers {"Content-Type" "application/json; charset=utf-8"}
+         :body (or (ffi/snapshot-json) "{}")})
+
+      :else
+      {:status 404
+       :headers {"Content-Type" "text/plain"}
+       :body "not found"})))
+
+(defn -main [& args]
+  (let [port (if-let [p (first args)] (Integer/parseInt p) 8788)
+        storage-dir (or (System/getenv "DATOM_STORAGE_DIR") "/tmp/datom-mobile-http")]
+    (.mkdirs (java.io.File. storage-dir))
+    (ffi/initialize! "../ios/resources/places.json" "../ios/resources/search.edn" storage-dir)
+    (println (str "datom.maps mobile-core + jolt-http listening on http://127.0.0.1:" port))
+    (flush)
+    (server/run-server handler {:host "127.0.0.1" :port port})))

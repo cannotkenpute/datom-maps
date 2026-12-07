@@ -1,0 +1,69 @@
+name: Build unsigned UIKit-OSM iPhone IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  uikit-osm-device:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      JOLT_REF: 220082caa0b27c021ee35857fdaf09226e38a54e
+      RAYLIB_REF: d30a5e9297f30e19bb84356d4c167a9f400a3451
+      CHEZ_REF: e95a7efbafa2cf3bd5343ea542e6bc909a7ab2c4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify runner and install host Jolt
+        run: |
+          set -euxo pipefail
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          cd "$RUNNER_TEMP"
+          asset=jolt-v0.8.32-aarch64-macos.tar.gz
+          base=https://github.com/jolt-lang/jolt/releases/download/v0.8.32
+          curl -fLsS --retry 3 -O "$base/$asset" -O "$base/$asset.sha256"
+          checksum=$(awk 'NR == 1 {print $1}' "$asset.sha256")
+          printf '%s  %s\n' "$checksum" "$asset" | shasum -a 256 --check
+          tar -xzf "$asset"
+          jolt_dir="$RUNNER_TEMP/${asset%.tar.gz}"
+          test -x "$jolt_dir/jolt"
+          echo "$jolt_dir" >> "$GITHUB_PATH"
+      - name: Check shared mobile-core and UIKit-OSM shell
+        run: |
+          cd mobile-core && jolt run -m datom.maps.mobile.core-test
+          cd ..
+          sh ios-uikit-osm/test-uikit-osm.sh
+      - name: Build the iPhoneOS Jolt target pack
+        run: |
+          set -euxo pipefail
+          brew list --versions chezscheme || brew install chezscheme
+          host_chez="$(brew --prefix chezscheme)/bin/chez"
+          test -x "$host_chez" || host_chez="$(brew --prefix chezscheme)/bin/scheme"
+          checkout() {
+            git init "$RUNNER_TEMP/$1"
+            git -C "$RUNNER_TEMP/$1" fetch --depth 1 "$2" "$3"
+            git -C "$RUNNER_TEMP/$1" checkout --detach FETCH_HEAD
+          }
+          checkout chez https://github.com/cisco/ChezScheme.git "$CHEZ_REF"
+          git -C "$RUNNER_TEMP/chez" submodule update --init --recursive
+          checkout jolt-src https://github.com/jolt-lang/jolt.git "$JOLT_REF"
+          checkout raylib-ios https://github.com/jlt-commons/raylib-ios.git "$RAYLIB_REF"
+          CHEZ_WT="$RUNNER_TEMP/chez" HOST_CHEZ="$host_chez" JOLT_SRC="$RUNNER_TEMP/jolt-src" \
+            WORK="$RUNNER_TEMP/datom-target" sh "$RUNNER_TEMP/raylib-ios/tools/ios/pack.sh" > "$RUNNER_TEMP/datom-pack.log" 2>&1 || {
+              tail -n 150 "$RUNNER_TEMP/datom-pack.log"
+              exit 1
+            }
+          echo "PACK=$RUNNER_TEMP/datom-target/pack/device" >> "$GITHUB_ENV"
+      - name: Build UIKit-OSM iPhone executable and package IPA
+        run: |
+          sh ios-uikit-osm/build.sh
+          sh ios-uikit-osm/ipa.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: datom-maps-uikit-osm-unsigned-iphone
+          path: ios-uikit-osm/build/DatomMaps-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
