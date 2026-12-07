@@ -82,14 +82,21 @@
 (deftest wallet-and-user-data-test
   (let [addr (apply str (repeat 58 "A"))
         w1 (wallet/connect wallet/initial addr "pera")
-        w2 (wallet/set-balances (wallet/update-profile w1 "  Alice  ") 2.5 420)
-        djson (wallet/user-datoms-json w2 ["p1"] ["pho"] [{:place "p1" :rating 5}])]
+        w2 (-> (wallet/update-profile w1 "  Alice  ")
+               (wallet/update-avatar "preset:compass")
+               (wallet/set-balances 2.5 420))
+        djson (wallet/user-datoms-json w2 ["p1"] ["pho"] [{:place "p1" :rating 5}])
+        s1 (state/reduce-state state/initial {"type" "settings-update" "distance_unit" "km" "haptics" false} places)]
     (is (= "connected" (:mode w1)))
     (is (= "pera" (:method w1)))
     (is (= "Alice" (get-in w2 [:profile :name])))
+    (is (= "preset:compass" (get-in w2 [:profile :avatar])))
     (is (= 3804567837 (get-in w2 [:balances :atls_asset_id])))
     (is (= 420 (get-in w2 [:balances :atls])))
     (is (str/includes? djson "user:algo:"))
+    (is (str/includes? djson "preset:compass"))
     (is (str/includes? djson addr))
+    (is (= "km" (get-in s1 [:settings :distance_unit])))
+    (is (false? (get-in s1 [:settings :haptics])))
     (is (thrown? Exception (wallet/connect wallet/initial "bad-addr" "pera")))))
 (defn -main [& _] (let [r (run-tests 'datom.maps.mobile.core-test)] (when (pos? (+ (:fail r) (:error r))) (System/exit 1))))

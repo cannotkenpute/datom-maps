@@ -7,6 +7,7 @@
               :map {:center catalog/default-center :zoom 2} :selected_place_id nil
               :place_sheet {:visible false :detent "compact"} :you_sheet {:visible false}
               :settings_sheet {:visible false}
+              :settings {:distance_unit "mi" :auto_center true :haptics true :show_atls_badge true}
               :contribute_sheet {:visible false :errors [] :status nil :rating nil :text "" :photo nil} :effects []})
 (defn- remember [s value]
   (let [q (str/trim (str (or value "")))]
@@ -31,6 +32,17 @@
       "map-layer" (if (contains? #{"standard" "humanitarian" "cycle"} value) (assoc s :map_layer value) s)
       "tab" (-> s (assoc :active_tab value) (assoc :you_sheet {:visible (= value "you")}) (assoc :settings_sheet {:visible false}) (assoc :contribute_sheet {:visible (= value "contribute") :errors [] :status nil}))
       "settings" (assoc s :settings_sheet {:visible (not= value "close")} :you_sheet {:visible false} :contribute_sheet {:visible false :errors [] :status nil})
+      "settings-update" (let [cur (or (:settings s) {:distance_unit "mi" :auto_center true :haptics true :show_atls_badge true})
+                              u (get event "distance_unit")
+                              ac (get event "auto_center")
+                              hp (get event "haptics")
+                              ab (get event "show_atls_badge")]
+                          (assoc s :settings
+                                 (cond-> cur
+                                   (contains? #{"mi" "km"} u) (assoc :distance_unit u)
+                                   (boolean? ac) (assoc :auto_center ac)
+                                   (boolean? hp) (assoc :haptics hp)
+                                   (boolean? ab) (assoc :show_atls_badge ab))))
       "select-place" (if (catalog/by-id places id) (-> s (assoc :selected_place_id id :place_sheet {:visible true :detent "compact"}) (remember (get (catalog/by-id places id) "name"))) s)
       "toggle-save" (if (catalog/by-id places id) (update s :saved_ids (fn [ids] (let [ids (vec (or ids []))] (if (some #{id} ids) (vec (remove #{id} ids)) (conj ids id))))) s)
       "dismiss-place" (assoc s :selected_place_id nil :place_sheet {:visible false :detent "compact"})
@@ -85,6 +97,7 @@
      :bottom_bar {:active_tab (:active_tab s)}
      :place_sheet (merge (:place_sheet s) {:place selected :saved (boolean (and selected (some #{(get selected "id")} (:saved_ids s)))) :distance_meters d :walk_minutes (when d (long (Math/ceil (/ d 80.0)))) :drive_minutes (when d (long (Math/ceil (/ d 500.0)))) :rating_summary {:count n :average (when (pos? n) (/ (reduce + ratings) (double n)))} :actions {:directions (boolean selected) :share (boolean selected) :save (boolean selected) :contribute true :phone (boolean (seq (get selected "phone"))) :website (boolean (seq (get selected "website")))} :contributions approved})
      :you_sheet (merge {:validation_errors []} (:you_sheet s) {:wallet wallet :saved_ids (:saved_ids s) :saved_places saved :user_stats {:saved (count (:saved_ids s)) :recent (count (:recent_searches s)) :contributions (count contributions)}})
-     :settings_sheet (or (:settings_sheet s) {:visible false})
+     :settings (or (:settings s) {:distance_unit "mi" :auto_center true :haptics true :show_atls_badge true})
+     :settings_sheet (merge {:visible false} (:settings_sheet s) {:wallet wallet :settings (or (:settings s) {:distance_unit "mi" :auto_center true :haptics true :show_atls_badge true})})
      :contribute_sheet (dissoc (:contribute_sheet s) :photo) :effects (:effects s)}))
 (defn view-model-json [s places contributions wallet] (json/write-str (view-model s places contributions wallet)))

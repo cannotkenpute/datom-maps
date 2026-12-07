@@ -186,10 +186,44 @@ function render(){
   const cs = vm.contribute_sheet || {};
   if(ss.visible){
     sh.classList.add('open');
+    const w = ss.wallet || ys.wallet || {};
+    const prof = w.profile || {};
+    const st = ss.settings || vm.settings || {};
+    const av = prof.avatar || '';
+    const connected = w.mode === 'connected' && w.address;
     document.getElementById('sTitle').textContent = 'Settings';
-    document.getElementById('sSub').textContent = 'Debug logs';
+    document.getElementById('sSub').textContent = 'Profile picture, preferences & diagnostics';
     const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-    document.getElementById('sBody').innerHTML = `<div class=\"actions\"><button class=\"chip\" style=\"background:#0b57d0;color:#fff;border-color:transparent\" onclick=\"copyLogs()\">Copy Debug Logs</button></div><div id=\"copyStatus\" class=\"muted\" style=\"color:#188038;margin-top:6px\"></div><pre style=\"margin-top:10px;padding:10px;background:#f1f3f4;border-radius:10px;font:11px/1.4 ui-monospace,monospace;max-height:220px;overflow:auto;white-space:pre-wrap\">${esc(debugLogs.join('\\n'))}</pre>`;
+    const presets = [['compass','🧭'],['globe','🌐'],['mountain','⛰️'],['bolt','⚡'],['leaf','🌿'],['wallet','💳']];
+    const avHtml = av.startsWith('data:image/') ? `<img src=\"${av}\" style=\"width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #0b57d0\">`
+      : av.startsWith('preset:') ? `<div style=\"width:56px;height:56px;border-radius:50%;background:#0b57d0;color:#fff;display:grid;place-items:center;font-size:24px\">${(presets.find(x=>x[0]===av.slice(7))||['','🧭'])[1]}</div>`
+      : `<div style=\"width:56px;height:56px;border-radius:50%;background:#0b57d0;color:#fff;display:grid;place-items:center;font-size:20px;font-weight:700\">${(prof.name||'U')[0].toUpperCase()}</div>`;
+    document.getElementById('sBody').innerHTML = `
+      <div class=\"card\" style=\"display:flex;gap:12px;align-items:center;margin-bottom:10px\">
+        ${avHtml}
+        <div style=\"flex:1\">
+          <div style=\"font-weight:700\">${esc(prof.name||'Datom Explorer')}</div>
+          <div class=\"muted\">${connected ? 'Pera · '+w.address.slice(0,6)+'...'+w.address.slice(-4) : 'Guest Mode'}</div>
+          <div class=\"actions\" style=\"margin-top:6px\">
+            <label class=\"chip\" style=\"background:#0b57d0;color:#fff;border-color:transparent\">Choose Photo<input type=\"file\" accept=\"image/*\" style=\"display:none\" onchange=\"pickWebAvatar(this)\"></label>
+            <button class=\"chip\" onclick=\"editNamePrompt()\">Edit Name</button>
+            ${av ? `<button class=\"chip\" onclick=\"dispatch({type:'profile-avatar',avatar:''})\">Remove Photo</button>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class=\"actions\" style=\"margin-bottom:10px\">${presets.map(([k,em])=>`<button class=\"chip\" onclick=\"dispatch({type:'profile-avatar',avatar:'preset:${k}'})\">${em} ${k}</button>`).join('')}</div>
+      <div class=\"card\" style=\"margin-bottom:10px\">
+        <div style=\"font-weight:700;margin-bottom:6px\">Preferences</div>
+        <div class=\"actions\">
+          <button class=\"chip ${st.distance_unit==='km'?'':'active'}\" onclick=\"dispatch({type:'settings-update',distance_unit:'mi'})\">Miles (mi)</button>
+          <button class=\"chip ${st.distance_unit==='km'?'active':''}\" onclick=\"dispatch({type:'settings-update',distance_unit:'km'})\">Kilometers (km)</button>
+          <button class=\"chip\" onclick=\"dispatch({type:'settings-update',auto_center:${!(st.auto_center??true)}})\">Auto-Center: ${(st.auto_center??true)?'On':'Off'}</button>
+          <button class=\"chip\" onclick=\"dispatch({type:'settings-update',show_atls_badge:${!(st.show_atls_badge??true)}})\">ATLS Badge: ${(st.show_atls_badge??true)?'On':'Off'}</button>
+        </div>
+      </div>
+      <div class=\"actions\"><button class=\"chip\" style=\"background:#0b57d0;color:#fff;border-color:transparent\" onclick=\"copyLogs()\">Copy Debug Logs</button></div>
+      <div id=\"copyStatus\" class=\"muted\" style=\"color:#188038;margin-top:6px\"></div>
+      <pre style=\"margin-top:10px;padding:10px;background:#f1f3f4;border-radius:10px;font:11px/1.4 ui-monospace,monospace;max-height:180px;overflow:auto;white-space:pre-wrap\">${esc(debugLogs.join('\\n'))}</pre>`;
   } else if(ps.visible && ps.place){
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = ps.place.name || '';
@@ -229,6 +263,19 @@ function connectAlgoPrompt(){
 function editNamePrompt(){
   const n = prompt('Display name:');
   if(n !== null) dispatch({type:'profile-update', name:n});
+}
+function pickWebAvatar(input){
+  const f = input.files && input.files[0];
+  if(!f) return;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const s = Math.max(256/img.width, 256/img.height);
+    ctx.drawImage(img, (256-img.width*s)/2, (256-img.height*s)/2, img.width*s, img.height*s);
+    dispatch({type:'profile-avatar', avatar: c.toDataURL('image/jpeg', 0.72)});
+  };
+  img.src = URL.createObjectURL(f);
 }
 function pickSearch(id, lat, lng){
   document.getElementById('searchDrop').style.display = 'none';

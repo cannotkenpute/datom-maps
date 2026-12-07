@@ -6,7 +6,7 @@
 
 (def atls-asset-id 3804567837)
 
-(def initial {:mode "guest" :address nil :method nil :profile {:name ""} :balances {:algo nil :atls nil :atls_asset_id atls-asset-id} :session nil :payment_intents []})
+(def initial {:mode "guest" :address nil :method nil :profile {:name "" :avatar nil} :balances {:algo nil :atls nil :atls_asset_id atls-asset-id} :session nil :payment_intents []})
 
 (defn valid-address? [s]
   (and (string? s) (boolean (re-matches #"[A-Z2-7]{58}" (str/trim s)))))
@@ -34,11 +34,24 @@
 (defn disconnect [_state]
   initial)
 
-(defn update-profile [state name]
-  (let [n (str/trim (str (or name "")))]
-    (when (> (count n) 100)
-      (throw (ex-info "Display name must be 100 chars or less" {:field "name"})))
-    (assoc-in state [:profile :name] n)))
+(defn update-profile
+  ([state name]
+   (let [n (str/trim (str (or name "")))]
+     (when (> (count n) 100)
+       (throw (ex-info "Display name must be 100 chars or less" {:field "name"})))
+     (assoc-in state [:profile :name] n)))
+  ([state name avatar]
+   (let [s1 (if (some? name) (update-profile state name) state)]
+     (if (= avatar ::keep)
+       s1
+       (let [av (when (and (string? avatar) (not (str/blank? avatar)))
+                  (str/trim avatar))]
+         (when (and av (> (count av) 300000))
+           (throw (ex-info "Profile picture is too large (max 300KB)" {:field "avatar"})))
+         (assoc-in s1 [:profile :avatar] av))))))
+
+(defn update-avatar [state avatar]
+  (update-profile state nil avatar))
 
 (defn payment-intent [state to amount note]
   (when-not (valid-address? to) (throw (ex-info "Invalid recipient" {:field "to"})))
@@ -55,6 +68,8 @@
         datoms (cond-> []
                  (seq (get-in wallet [:profile :name]))
                  (conj [e "profile/name" (get-in wallet [:profile :name]) tx meta])
+                 (seq (get-in wallet [:profile :avatar]))
+                 (conj [e "profile/avatar" (get-in wallet [:profile :avatar]) tx meta])
                  (:address wallet)
                  (conj [e "wallet/algorand" (:address wallet) tx meta])
                  (seq saved-ids)

@@ -77,9 +77,10 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
 @interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate,ASWebAuthenticationPresentationContextProviding>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
+- (void)rebuildSettingsModal;
 @end
 
 DM_EXPORT void view_model_updated(const char*j){
@@ -107,15 +108,167 @@ DM_EXPORT void request_location(void){
 }
 
 @implementation DMRoot
+- (void)hapticTap{
+  NSDictionary *st = [self.model[@"settings"] isKindOfClass:NSDictionary.class] ? self.model[@"settings"] : @{};
+  if(st[@"haptics"] && ![st[@"haptics"] boolValue]) return;
+  UIImpactFeedbackGenerator *g = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+  [g impactOccurred];
+}
 - (UIButton*)button:(NSString*)title action:(SEL)sel{
   UIButton*b=[UIButton buttonWithType:UIButtonTypeSystem];
   [b setTitle:title forState:UIControlStateNormal];
   [b setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
   b.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
   b.backgroundColor=UIColor.secondarySystemBackgroundColor;
-  b.layer.cornerRadius=18;
+  b.layer.cornerRadius=14;
+  b.contentEdgeInsets=UIEdgeInsetsMake(10,14,10,14);
   if(sel)[b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
   return b;
+}
+- (UIButton*)primaryButton:(NSString*)title action:(SEL)sel color:(UIColor*)bg{
+  UIButton *b = [self button:title action:sel];
+  b.backgroundColor = bg ?: UIColor.systemBlueColor;
+  [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+  return b;
+}
+- (UIView*)cardViewWithStack:(UIStackView * __autoreleasing *)outStack{
+  UIView *card = [UIView new];
+  card.backgroundColor = UIColor.secondarySystemBackgroundColor;
+  card.layer.cornerRadius = 16;
+  card.layer.borderWidth = 0.5;
+  card.layer.borderColor = UIColor.separatorColor.CGColor;
+  UIStackView *st = [UIStackView new];
+  st.axis = UILayoutConstraintAxisVertical;
+  st.spacing = 10;
+  st.layoutMargins = UIEdgeInsetsMake(14,14,14,14);
+  st.layoutMarginsRelativeArrangement = YES;
+  st.translatesAutoresizingMaskIntoConstraints = NO;
+  [card addSubview:st];
+  [NSLayoutConstraint activateConstraints:@[
+    [st.topAnchor constraintEqualToAnchor:card.topAnchor],
+    [st.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+    [st.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+    [st.trailingAnchor constraintEqualToAnchor:card.trailingAnchor]
+  ]];
+  if(outStack) *outStack = st;
+  return card;
+}
+- (UILabel*)pillLabel:(NSString*)text bg:(UIColor*)bg fg:(UIColor*)fg{
+  UILabel *l = [self label:[NSString stringWithFormat:@"  %@  ", text] size:12 weight:UIFontWeightSemibold];
+  l.backgroundColor = bg;
+  l.textColor = fg;
+  l.layer.cornerRadius = 10;
+  l.clipsToBounds = YES;
+  [l.heightAnchor constraintGreaterThanOrEqualToConstant:22].active = YES;
+  return l;
+}
+- (UIImage*)avatarImageFromString:(NSString*)av{
+  if(![av hasPrefix:@"data:image/"]) return nil;
+  if(!self.avatarCache) self.avatarCache = [NSCache new];
+  UIImage *cached = [self.avatarCache objectForKey:av];
+  if(cached) return cached;
+  NSRange r = [av rangeOfString:@"base64,"];
+  if(r.location == NSNotFound) return nil;
+  NSString *b64 = [av substringFromIndex:NSMaxRange(r)];
+  NSData *d = [[NSData alloc] initWithBase64EncodedString:b64 options:NSDataBase64DecodingIgnoreUnknownCharacters];
+  UIImage *img = d ? [UIImage imageWithData:d] : nil;
+  if(img) [self.avatarCache setObject:img forKey:av];
+  return img;
+}
++ (NSDictionary<NSString*,NSString*>*)avatarPresets{
+  return @{
+    @"compass": @"safari.fill",
+    @"globe": @"globe.americas.fill",
+    @"mountain": @"mountain.2.fill",
+    @"bolt": @"bolt.fill",
+    @"leaf": @"leaf.fill",
+    @"wallet": @"wallet.pass.fill"
+  };
+}
++ (UIColor*)presetColor:(NSString*)preset{
+  if([preset isEqual:@"globe"]) return UIColor.systemTealColor;
+  if([preset isEqual:@"mountain"]) return UIColor.systemIndigoColor;
+  if([preset isEqual:@"bolt"]) return UIColor.systemOrangeColor;
+  if([preset isEqual:@"leaf"]) return UIColor.systemGreenColor;
+  if([preset isEqual:@"wallet"]) return UIColor.systemPurpleColor;
+  return UIColor.systemBlueColor;
+}
+- (UIView*)avatarViewWithProfile:(NSDictionary*)profile connected:(BOOL)connected size:(CGFloat)size{
+  UIView *v = [UIView new];
+  v.translatesAutoresizingMaskIntoConstraints = NO;
+  [v.widthAnchor constraintEqualToConstant:size].active = YES;
+  [v.heightAnchor constraintEqualToConstant:size].active = YES;
+  v.layer.cornerRadius = size / 2.0;
+  v.clipsToBounds = YES;
+  v.layer.borderWidth = 2.5;
+  v.layer.borderColor = (connected ? UIColor.systemGreenColor : UIColor.systemBlueColor).CGColor;
+  NSString *av = [profile isKindOfClass:NSDictionary.class] ? DMStr(profile[@"avatar"]) : @"";
+  NSString *pname = [profile isKindOfClass:NSDictionary.class] ? DMStr(profile[@"name"]) : @"";
+  UIImage *img = [self avatarImageFromString:av];
+  if(img){
+    UIImageView *iv = [[UIImageView alloc] initWithImage:img];
+    iv.contentMode = UIViewContentModeScaleAspectFill;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:iv];
+    [NSLayoutConstraint activateConstraints:@[
+      [iv.topAnchor constraintEqualToAnchor:v.topAnchor],[iv.bottomAnchor constraintEqualToAnchor:v.bottomAnchor],
+      [iv.leadingAnchor constraintEqualToAnchor:v.leadingAnchor],[iv.trailingAnchor constraintEqualToAnchor:v.trailingAnchor]
+    ]];
+  } else if([av hasPrefix:@"preset:"]){
+    NSString *key = [av substringFromIndex:7];
+    NSString *sym = [DMRoot avatarPresets][key] ?: @"safari.fill";
+    v.backgroundColor = [DMRoot presetColor:key];
+    UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:sym]];
+    iv.tintColor = UIColor.whiteColor;
+    iv.contentMode = UIViewContentModeScaleAspectFit;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:iv];
+    [NSLayoutConstraint activateConstraints:@[
+      [iv.centerXAnchor constraintEqualToAnchor:v.centerXAnchor],[iv.centerYAnchor constraintEqualToAnchor:v.centerYAnchor],
+      [iv.widthAnchor constraintEqualToConstant:size*0.54],[iv.heightAnchor constraintEqualToConstant:size*0.54]
+    ]];
+  } else {
+    v.backgroundColor = connected ? UIColor.systemGreenColor : UIColor.systemBlueColor;
+    NSString *initial = pname.length ? [[pname substringToIndex:1] uppercaseString] : @"U";
+    UILabel *l = [self label:initial size:size*0.42 weight:UIFontWeightBold];
+    l.textColor = UIColor.whiteColor;
+    l.textAlignment = NSTextAlignmentCenter;
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:l];
+    [NSLayoutConstraint activateConstraints:@[
+      [l.centerXAnchor constraintEqualToAnchor:v.centerXAnchor],[l.centerYAnchor constraintEqualToAnchor:v.centerYAnchor]
+    ]];
+  }
+  return v;
+}
+- (void)updateProfileButtonAppearance:(NSDictionary*)wallet{
+  if(!self.profileBtn) return;
+  NSDictionary *prof = [wallet[@"profile"] isKindOfClass:NSDictionary.class] ? wallet[@"profile"] : @{};
+  BOOL connected = [DMStr(wallet[@"mode"]) isEqual:@"connected"] && DMStr(wallet[@"address"]).length > 0;
+  NSString *av = DMStr(prof[@"avatar"]);
+  NSString *pname = DMStr(prof[@"name"]);
+  self.profileBtn.layer.borderWidth = 2.0;
+  self.profileBtn.layer.borderColor = (connected ? UIColor.systemGreenColor : UIColor.whiteColor).CGColor;
+  self.profileBtn.clipsToBounds = YES;
+  self.profileBtn.imageView.contentMode = UIViewContentModeScaleAspectFill;
+  UIImage *img = [self avatarImageFromString:av];
+  if(img){
+    [self.profileBtn setTitle:@"" forState:UIControlStateNormal];
+    [self.profileBtn setImage:[img imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateNormal];
+    self.profileBtn.backgroundColor = UIColor.clearColor;
+  } else if([av hasPrefix:@"preset:"]){
+    NSString *key = [av substringFromIndex:7];
+    NSString *sym = [DMRoot avatarPresets][key] ?: @"safari.fill";
+    [self.profileBtn setTitle:@"" forState:UIControlStateNormal];
+    [self.profileBtn setImage:[UIImage systemImageNamed:sym] forState:UIControlStateNormal];
+    self.profileBtn.tintColor = UIColor.whiteColor;
+    self.profileBtn.backgroundColor = [DMRoot presetColor:key];
+  } else {
+    [self.profileBtn setImage:nil forState:UIControlStateNormal];
+    NSString *initial = pname.length ? [[pname substringToIndex:1] uppercaseString] : @"U";
+    [self.profileBtn setTitle:initial forState:UIControlStateNormal];
+    self.profileBtn.backgroundColor = connected ? UIColor.systemGreenColor : UIColor.systemBlueColor;
+  }
 }
 - (UILabel*)label:(NSString*)text size:(CGFloat)s weight:(UIFontWeight)w{
   UILabel*l=[UILabel new];l.text=text;l.numberOfLines=0;l.font=[UIFont systemFontOfSize:s weight:w];return l;
@@ -148,17 +301,23 @@ DM_EXPORT void request_location(void){
   UIButton*settingsBtn=[self button:@"" action:@selector(openSettings:)];
   [settingsBtn setImage:[UIImage systemImageNamed:@"gearshape"] forState:UIControlStateNormal];
   settingsBtn.tintColor=UIColor.labelColor;
+  settingsBtn.backgroundColor=UIColor.systemBackgroundColor;
   settingsBtn.layer.cornerRadius=22;
+  settingsBtn.layer.shadowOpacity=.16;
+  settingsBtn.layer.shadowRadius=6;
+  settingsBtn.layer.shadowOffset=CGSizeMake(0,2);
+  settingsBtn.contentEdgeInsets=UIEdgeInsetsZero;
   settingsBtn.translatesAutoresizingMaskIntoConstraints=NO;
   settingsBtn.accessibilityLabel=@"Settings";
   [self.view addSubview:settingsBtn];
 
-  UIButton*profile=[self button:@"U" action:@selector(profile:)];
-  profile.translatesAutoresizingMaskIntoConstraints=NO;
-  profile.layer.cornerRadius=24;
-  profile.backgroundColor=UIColor.systemBlueColor;
-  [profile setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-  [self.view addSubview:profile];
+  self.profileBtn=[self button:@"U" action:@selector(profile:)];
+  self.profileBtn.translatesAutoresizingMaskIntoConstraints=NO;
+  self.profileBtn.layer.cornerRadius=24;
+  self.profileBtn.backgroundColor=UIColor.systemBlueColor;
+  self.profileBtn.contentEdgeInsets=UIEdgeInsetsZero;
+  [self.profileBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+  [self.view addSubview:self.profileBtn];
 
   self.cats=[UIScrollView new];
   self.cats.showsHorizontalScrollIndicator=NO;
@@ -278,13 +437,13 @@ DM_EXPORT void request_location(void){
     [self.search.trailingAnchor constraintEqualToAnchor:settingsBtn.leadingAnchor constant:-8],
     [self.search.heightAnchor constraintEqualToConstant:52],
     [settingsBtn.centerYAnchor constraintEqualToAnchor:self.search.centerYAnchor],
-    [settingsBtn.trailingAnchor constraintEqualToAnchor:profile.leadingAnchor constant:-8],
+    [settingsBtn.trailingAnchor constraintEqualToAnchor:self.profileBtn.leadingAnchor constant:-8],
     [settingsBtn.widthAnchor constraintEqualToConstant:44],
     [settingsBtn.heightAnchor constraintEqualToConstant:44],
-    [profile.centerYAnchor constraintEqualToAnchor:self.search.centerYAnchor],
-    [profile.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
-    [profile.widthAnchor constraintEqualToConstant:48],
-    [profile.heightAnchor constraintEqualToConstant:48],
+    [self.profileBtn.centerYAnchor constraintEqualToAnchor:self.search.centerYAnchor],
+    [self.profileBtn.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
+    [self.profileBtn.widthAnchor constraintEqualToConstant:48],
+    [self.profileBtn.heightAnchor constraintEqualToConstant:48],
     [self.cats.topAnchor constraintEqualToAnchor:self.search.bottomAnchor constant:7],
     [self.cats.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
     [self.cats.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
@@ -364,53 +523,256 @@ DM_EXPORT void request_location(void){
 - (void)topAction:(UIButton*)b{if([b.accessibilityIdentifier isEqual:@"open-now"])DMEvent(@"open-now",@{});else DMEvent(@"map-layer",@{@"value":b.accessibilityValue?:@"standard"});}
 - (void)tab:(UIButton*)b{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@[@"explore",@"you",@"contribute"][b.tag]});}
 - (void)profile:(id)x{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@"you"});}
-- (void)openSettings:(id)x{
-  DMLog(@"openSettings tapped");
-  UIViewController *vc = [UIViewController new];
-  vc.view.backgroundColor = UIColor.systemBackgroundColor;
-  UILabel *title = [self label:@"Settings" size:26 weight:UIFontWeightBold];
-  title.translatesAutoresizingMaskIntoConstraints = NO;
-  UIButton *copyBtn = [self button:@"Copy Debug Logs" action:@selector(copyDebugLogs:)];
-  copyBtn.translatesAutoresizingMaskIntoConstraints = NO;
-  copyBtn.backgroundColor = UIColor.systemBlueColor;
-  [copyBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+- (UIView*)settingSwitchRow:(NSString*)title subtitle:(NSString*)sub isOn:(BOOL)on tag:(NSInteger)tag{
+  UIStackView *row = [UIStackView new];
+  row.axis = UILayoutConstraintAxisHorizontal;
+  row.alignment = UIStackViewAlignmentCenter;
+  row.spacing = 12;
+  UIStackView *txt = [UIStackView new];
+  txt.axis = UILayoutConstraintAxisVertical;
+  txt.spacing = 2;
+  [txt addArrangedSubview:[self label:title size:15 weight:UIFontWeightSemibold]];
+  if(sub.length){
+    UILabel *sl = [self label:sub size:12 weight:UIFontWeightRegular];
+    sl.textColor = UIColor.secondaryLabelColor;
+    [txt addArrangedSubview:sl];
+  }
+  UISwitch *sw = [UISwitch new];
+  sw.on = on;
+  sw.tag = tag;
+  [sw addTarget:self action:@selector(settingsSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+  [row addArrangedSubview:txt];
+  [row addArrangedSubview:sw];
+  return row;
+}
+- (void)populateSettingsStack:(UIStackView*)target isModal:(BOOL)isModal{
+  for(UIView *v in target.arrangedSubviews){[target removeArrangedSubview:v];[v removeFromSuperview];}
+  NSDictionary *m = self.model ?: @{};
+  NSDictionary *ys = [m[@"you_sheet"] isKindOfClass:NSDictionary.class] ? m[@"you_sheet"] : @{};
+  NSDictionary *w = [ys[@"wallet"] isKindOfClass:NSDictionary.class] ? ys[@"wallet"] : @{};
+  NSDictionary *prof = [w[@"profile"] isKindOfClass:NSDictionary.class] ? w[@"profile"] : @{};
+  NSDictionary *st = [m[@"settings"] isKindOfClass:NSDictionary.class] ? m[@"settings"] : @{};
+  NSDictionary *top = [m[@"top_bar"] isKindOfClass:NSDictionary.class] ? m[@"top_bar"] : @{};
+  NSString *mode = DMStr(w[@"mode"]), *addr = DMStr(w[@"address"]), *pname = DMStr(prof[@"name"]), *av = DMStr(prof[@"avatar"]);
+  BOOL connected = [mode isEqual:@"connected"] && addr.length > 0;
+
+  // Profile & Avatar Card
+  UIStackView *profStack = nil;
+  UIView *profCard = [self cardViewWithStack:&profStack];
+  [profStack addArrangedSubview:[self label:@"Profile & Picture" size:17 weight:UIFontWeightBold]];
+
+  UIStackView *hero = [UIStackView new];
+  hero.axis = UILayoutConstraintAxisHorizontal;
+  hero.alignment = UIStackViewAlignmentCenter;
+  hero.spacing = 14;
+  [hero addArrangedSubview:[self avatarViewWithProfile:prof connected:connected size:68]];
+  UIStackView *meta = [UIStackView new];
+  meta.axis = UILayoutConstraintAxisVertical;
+  meta.spacing = 4;
+  [meta addArrangedSubview:[self label:(pname.length ? pname : @"Datom Explorer") size:18 weight:UIFontWeightBold]];
+  UILabel *badge = [self pillLabel:(connected ? [NSString stringWithFormat:@"Pera · %@...%@", [addr substringToIndex:6], [addr substringFromIndex:addr.length-4]] : @"Guest Mode")
+                                bg:(connected ? [UIColor.systemGreenColor colorWithAlphaComponent:0.18] : [UIColor.systemBlueColor colorWithAlphaComponent:0.14])
+                                fg:(connected ? UIColor.systemGreenColor : UIColor.systemBlueColor)];
+  UIStackView *badgeWrap = [[UIStackView alloc] initWithArrangedSubviews:@[badge, [UIView new]]];
+  badgeWrap.axis = UILayoutConstraintAxisHorizontal;
+  [meta addArrangedSubview:badgeWrap];
+  [hero addArrangedSubview:meta];
+  [profStack addArrangedSubview:hero];
+
+  UIStackView *photoBtns = [UIStackView new];
+  photoBtns.distribution = UIStackViewDistributionFillEqually;
+  photoBtns.spacing = 8;
+  [photoBtns addArrangedSubview:[self primaryButton:@"Choose Photo" action:@selector(pickProfilePhoto:) color:UIColor.systemBlueColor]];
+  [photoBtns addArrangedSubview:[self button:@"Edit Name" action:@selector(walletEditName:)]];
+  [profStack addArrangedSubview:photoBtns];
+  if(av.length){
+    UIButton *rm = [self button:@"Remove Profile Picture" action:@selector(removeProfilePhoto:)];
+    [rm setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
+    [profStack addArrangedSubview:rm];
+  }
+
+  UILabel *presetHdr = [self label:@"Quick Avatar Badges" size:13 weight:UIFontWeightSemibold];
+  presetHdr.textColor = UIColor.secondaryLabelColor;
+  [profStack addArrangedSubview:presetHdr];
+  UIStackView *presetRow = [UIStackView new];
+  presetRow.distribution = UIStackViewDistributionEqualSpacing;
+  presetRow.alignment = UIStackViewAlignmentCenter;
+  NSArray *presetKeys = @[@"compass",@"globe",@"mountain",@"bolt",@"leaf",@"wallet"];
+  for(NSString *pk in presetKeys){
+    UIButton *pb = [UIButton buttonWithType:UIButtonTypeSystem];
+    pb.translatesAutoresizingMaskIntoConstraints = NO;
+    [pb.widthAnchor constraintEqualToConstant:42].active = YES;
+    [pb.heightAnchor constraintEqualToConstant:42].active = YES;
+    pb.layer.cornerRadius = 21;
+    pb.backgroundColor = [DMRoot presetColor:pk];
+    pb.tintColor = UIColor.whiteColor;
+    [pb setImage:[UIImage systemImageNamed:[DMRoot avatarPresets][pk]] forState:UIControlStateNormal];
+    if([av isEqual:[NSString stringWithFormat:@"preset:%@", pk]]){
+      pb.layer.borderWidth = 3;
+      pb.layer.borderColor = UIColor.labelColor.CGColor;
+    }
+    pb.accessibilityIdentifier = pk;
+    [pb addTarget:self action:@selector(pickPresetAvatar:) forControlEvents:UIControlEventTouchUpInside];
+    [presetRow addArrangedSubview:pb];
+  }
+  [profStack addArrangedSubview:presetRow];
+  [target addArrangedSubview:profCard];
+
+  // Preferences Card
+  UIStackView *prefStack = nil;
+  UIView *prefCard = [self cardViewWithStack:&prefStack];
+  [prefStack addArrangedSubview:[self label:@"Map & App Preferences" size:17 weight:UIFontWeightBold]];
+
+  UILabel *unitLbl = [self label:@"Distance Units" size:13 weight:UIFontWeightSemibold];
+  unitLbl.textColor = UIColor.secondaryLabelColor;
+  [prefStack addArrangedSubview:unitLbl];
+  UISegmentedControl *unitSeg = [[UISegmentedControl alloc] initWithItems:@[@"Miles (mi)", @"Kilometers (km)"]];
+  unitSeg.selectedSegmentIndex = [DMStr(st[@"distance_unit"]) isEqual:@"km"] ? 1 : 0;
+  [unitSeg addTarget:self action:@selector(settingsUnitChanged:) forControlEvents:UIControlEventValueChanged];
+  [prefStack addArrangedSubview:unitSeg];
+
+  UILabel *layerLbl = [self label:@"Map Style" size:13 weight:UIFontWeightSemibold];
+  layerLbl.textColor = UIColor.secondaryLabelColor;
+  [prefStack addArrangedSubview:layerLbl];
+  UISegmentedControl *layerSeg = [[UISegmentedControl alloc] initWithItems:@[@"Standard", @"Humanitarian", @"Cycle"]];
+  NSString *curLayer = DMStr(top[@"map_layer"]);
+  layerSeg.selectedSegmentIndex = [curLayer isEqual:@"humanitarian"] ? 1 : ([curLayer isEqual:@"cycle"] ? 2 : 0);
+  [layerSeg addTarget:self action:@selector(settingsLayerChanged:) forControlEvents:UIControlEventValueChanged];
+  [prefStack addArrangedSubview:layerSeg];
+
+  [prefStack addArrangedSubview:[self settingSwitchRow:@"Auto-Center on GPS" subtitle:@"Follow your location when tapping My Location" isOn:(st[@"auto_center"] ? [st[@"auto_center"] boolValue] : YES) tag:1]];
+  [prefStack addArrangedSubview:[self settingSwitchRow:@"Haptic Feedback" subtitle:@"Subtle tactile feedback on actions" isOn:(st[@"haptics"] ? [st[@"haptics"] boolValue] : YES) tag:2]];
+  [prefStack addArrangedSubview:[self settingSwitchRow:@"Show ATLS Balance" subtitle:@"Display ASA 3804567837 in profile" isOn:(st[@"show_atls_badge"] ? [st[@"show_atls_badge"] boolValue] : YES) tag:3]];
+  [target addArrangedSubview:prefCard];
+
+  // Wallet & ATLS Card
+  NSDictionary *bals = [w[@"balances"] isKindOfClass:NSDictionary.class] ? w[@"balances"] : @{};
+  NSString *atlsStr = [bals[@"atls"] respondsToSelector:@selector(longLongValue)] ? [NSString stringWithFormat:@"%lld ATLS", [bals[@"atls"] longLongValue]] : @"— ATLS";
+  NSString *algoStr = [bals[@"algo"] respondsToSelector:@selector(doubleValue)] ? [NSString stringWithFormat:@"%.4f ALGO", [bals[@"algo"] doubleValue]] : @"— ALGO";
+  UIStackView *walStack = nil;
+  UIView *walCard = [self cardViewWithStack:&walStack];
+  [walStack addArrangedSubview:[self label:@"ATLS & Algorand Wallet" size:17 weight:UIFontWeightBold]];
+  [walStack addArrangedSubview:[self label:[NSString stringWithFormat:@"ASA 3804567837 · %@ · %@", atlsStr, algoStr] size:14 weight:UIFontWeightMedium]];
+  if(connected){
+    UIStackView *wbtns = [UIStackView new]; wbtns.distribution = UIStackViewDistributionFillEqually; wbtns.spacing = 8;
+    [wbtns addArrangedSubview:[self primaryButton:@"Refresh ATLS" action:@selector(refreshATLSBalance:) color:UIColor.systemBlueColor]];
+    UIButton *disc = [self button:@"Disconnect" action:@selector(walletDisconnect:)];
+    [disc setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
+    [wbtns addArrangedSubview:disc];
+    [walStack addArrangedSubview:wbtns];
+  } else {
+    UIButton *pera = [self button:@"Connect Pera Algo Wallet" action:@selector(walletConnectPera:)];
+    pera.backgroundColor = UIColor.systemYellowColor;
+    [walStack addArrangedSubview:pera];
+  }
+  [target addArrangedSubview:walCard];
+
+  // Diagnostics Card
+  UIStackView *diagStack = nil;
+  UIView *diagCard = [self cardViewWithStack:&diagStack];
+  [diagStack addArrangedSubview:[self label:@"Diagnostics & Logs" size:17 weight:UIFontWeightBold]];
+  [diagStack addArrangedSubview:[self primaryButton:@"Copy Debug Logs" action:@selector(copyDebugLogs:) color:UIColor.systemBlueColor]];
   self.logCopyStatus = [self label:@"" size:13 weight:UIFontWeightMedium];
   self.logCopyStatus.textColor = UIColor.systemGreenColor;
-  self.logCopyStatus.translatesAutoresizingMaskIntoConstraints = NO;
+  [diagStack addArrangedSubview:self.logCopyStatus];
   UITextView *tv = [UITextView new];
   tv.editable = NO;
   tv.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
-  tv.backgroundColor = UIColor.secondarySystemBackgroundColor;
+  tv.backgroundColor = UIColor.systemBackgroundColor;
   tv.layer.cornerRadius = 10;
   tv.text = DMGetDebugLogs();
   tv.translatesAutoresizingMaskIntoConstraints = NO;
-  UIButton *doneBtn = [self button:@"Close" action:@selector(dismissSettingsModal:)];
+  [tv.heightAnchor constraintEqualToConstant:(isModal ? 180 : 140)].active = YES;
+  [diagStack addArrangedSubview:tv];
+  [target addArrangedSubview:diagCard];
+
+  if(!isModal) [target addArrangedSubview:[self button:@"Close" action:@selector(closeSheet:)]];
+}
+- (void)rebuildSettingsModal{
+  if(self.settingsModalStack) [self populateSettingsStack:self.settingsModalStack isModal:YES];
+}
+- (void)openSettings:(id)x{
+  [self hapticTap];
+  DMLog(@"openSettings tapped");
+  UIViewController *vc = [UIViewController new];
+  vc.view.backgroundColor = UIColor.systemBackgroundColor;
+  self.settingsModalVC = vc;
+
+  UILabel *title = [self label:@"Settings" size:26 weight:UIFontWeightBold];
+  title.translatesAutoresizingMaskIntoConstraints = NO;
+  UIButton *doneBtn = [self button:@"Done" action:@selector(dismissSettingsModal:)];
   doneBtn.translatesAutoresizingMaskIntoConstraints = NO;
-  for (UIView *v in @[title, copyBtn, self.logCopyStatus, tv, doneBtn]) [vc.view addSubview:v];
+  UIScrollView *sc = [UIScrollView new];
+  sc.translatesAutoresizingMaskIntoConstraints = NO;
+  UIStackView *st = [UIStackView new];
+  st.axis = UILayoutConstraintAxisVertical;
+  st.spacing = 14;
+  st.layoutMargins = UIEdgeInsetsMake(8,16,28,16);
+  st.layoutMarginsRelativeArrangement = YES;
+  st.translatesAutoresizingMaskIntoConstraints = NO;
+  self.settingsModalStack = st;
+
+  [vc.view addSubview:title];
+  [vc.view addSubview:doneBtn];
+  [vc.view addSubview:sc];
+  [sc addSubview:st];
   UILayoutGuide *g = vc.view.safeAreaLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
-    [title.topAnchor constraintEqualToAnchor:g.topAnchor constant:20],
-    [title.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
+    [title.topAnchor constraintEqualToAnchor:g.topAnchor constant:16],
+    [title.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:16],
     [doneBtn.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
-    [doneBtn.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
-    [doneBtn.widthAnchor constraintEqualToConstant:80],
-    [doneBtn.heightAnchor constraintEqualToConstant:36],
-    [copyBtn.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:16],
-    [copyBtn.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
-    [copyBtn.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
-    [copyBtn.heightAnchor constraintEqualToConstant:44],
-    [self.logCopyStatus.topAnchor constraintEqualToAnchor:copyBtn.bottomAnchor constant:8],
-    [self.logCopyStatus.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
-    [self.logCopyStatus.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
-    [tv.topAnchor constraintEqualToAnchor:self.logCopyStatus.bottomAnchor constant:10],
-    [tv.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
-    [tv.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
-    [tv.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-20]
+    [doneBtn.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-16],
+    [sc.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:10],
+    [sc.leadingAnchor constraintEqualToAnchor:g.leadingAnchor],
+    [sc.trailingAnchor constraintEqualToAnchor:g.trailingAnchor],
+    [sc.bottomAnchor constraintEqualToAnchor:vc.view.bottomAnchor],
+    [st.topAnchor constraintEqualToAnchor:sc.contentLayoutGuide.topAnchor],
+    [st.bottomAnchor constraintEqualToAnchor:sc.contentLayoutGuide.bottomAnchor],
+    [st.leadingAnchor constraintEqualToAnchor:sc.contentLayoutGuide.leadingAnchor],
+    [st.trailingAnchor constraintEqualToAnchor:sc.contentLayoutGuide.trailingAnchor],
+    [st.widthAnchor constraintEqualToAnchor:sc.frameLayoutGuide.widthAnchor]
   ]];
+  [self populateSettingsStack:st isModal:YES];
   [self presentViewController:vc animated:YES completion:nil];
 }
 - (void)dismissSettingsModal:(id)x{
+  [self hapticTap];
   [self dismissViewControllerAnimated:YES completion:nil];
+}
+- (void)pickProfilePhoto:(id)x{
+  [self hapticTap];
+  self.pickingProfilePhoto = YES;
+  PHPickerConfiguration *c = [PHPickerConfiguration new];
+  c.filter = PHPickerFilter.imagesFilter;
+  c.selectionLimit = 1;
+  PHPickerViewController *p = [[PHPickerViewController alloc] initWithConfiguration:c];
+  p.delegate = self;
+  UIViewController *host = self.presentedViewController ?: self;
+  [host presentViewController:p animated:YES completion:nil];
+}
+- (void)removeProfilePhoto:(id)x{
+  [self hapticTap];
+  DMEvent(@"profile-avatar", @{@"avatar": @""});
+}
+- (void)pickPresetAvatar:(UIButton*)b{
+  [self hapticTap];
+  NSString *key = b.accessibilityIdentifier ?: @"compass";
+  DMEvent(@"profile-avatar", @{@"avatar": [NSString stringWithFormat:@"preset:%@", key]});
+}
+- (void)settingsUnitChanged:(UISegmentedControl*)seg{
+  [self hapticTap];
+  DMEvent(@"settings-update", @{@"distance_unit": (seg.selectedSegmentIndex == 1 ? @"km" : @"mi")});
+}
+- (void)settingsLayerChanged:(UISegmentedControl*)seg{
+  [self hapticTap];
+  NSArray *layers = @[@"standard", @"humanitarian", @"cycle"];
+  NSInteger idx = MAX(0, MIN(2, seg.selectedSegmentIndex));
+  DMEvent(@"map-layer", @{@"value": layers[idx]});
+}
+- (void)settingsSwitchChanged:(UISwitch*)sw{
+  [self hapticTap];
+  NSString *key = sw.tag == 1 ? @"auto_center" : (sw.tag == 2 ? @"haptics" : @"show_atls_badge");
+  DMEvent(@"settings-update", @{key: @(sw.isOn)});
 }
 - (void)copyDebugLogs:(id)x{
   NSString *logs = DMGetDebugLogs();
@@ -495,6 +857,9 @@ DM_EXPORT void request_location(void){
     [b setTitleColor:on?UIColor.whiteColor:UIColor.labelColor forState:UIControlStateNormal];
   }
   NSDictionary*ps=m[@"place_sheet"]?:@{},*ys=m[@"you_sheet"]?:@{},*ss=m[@"settings_sheet"]?:@{},*cs=m[@"contribute_sheet"]?:@{};
+  NSDictionary*wtop=[ys[@"wallet"] isKindOfClass:NSDictionary.class]?ys[@"wallet"]:@{};
+  [self updateProfileButtonAppearance:wtop];
+  if(self.settingsModalVC && self.settingsModalVC.presentingViewController) [self rebuildSettingsModal];
   NSDictionary*p=ps[@"place"];
   BOOL place=[ps[@"visible"] boolValue]&&[p isKindOfClass:NSDictionary.class];
   BOOL you=[ys[@"visible"] boolValue], set=self.localSettingsOpen||[ss[@"visible"] boolValue], con=[cs[@"visible"] boolValue];
@@ -503,51 +868,84 @@ DM_EXPORT void request_location(void){
   for(UIView*v in self.sheetStack.arrangedSubviews){[self.sheetStack removeArrangedSubview:v];[v removeFromSuperview];}
   if(set){
     [self.sheetStack addArrangedSubview:[self label:@"Settings" size:24 weight:UIFontWeightBold]];
-    [self.sheetStack addArrangedSubview:[self button:@"Copy Debug Logs" action:@selector(copyDebugLogs:)]];
-    self.logCopyStatus=[self label:@"" size:13 weight:UIFontWeightMedium];
-    self.logCopyStatus.textColor=UIColor.systemGreenColor;
-    [self.sheetStack addArrangedSubview:self.logCopyStatus];
-    UITextView *tv = [UITextView new];
-    tv.editable = NO;
-    tv.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
-    tv.backgroundColor = UIColor.secondarySystemBackgroundColor;
-    tv.layer.cornerRadius = 10;
-    tv.text = DMGetDebugLogs();
-    tv.translatesAutoresizingMaskIntoConstraints = NO;
-    [tv.heightAnchor constraintEqualToConstant:220].active = YES;
-    [self.sheetStack addArrangedSubview:tv];
-    [self.sheetStack addArrangedSubview:[self button:@"Close" action:@selector(closeSheet:)]];
+    [self populateSettingsStack:self.sheetStack isModal:NO];
   } else if(place){
     self.selectedID=DMStr(p[@"id"]);
     self.expanded=[DMStr(ps[@"detent"]) isEqual:@"expanded"];
     [self.sheetStack addArrangedSubview:[self label:DMStr(p[@"name"]) size:24 weight:UIFontWeightBold]];
     NSDictionary*r=ps[@"rating_summary"];
-    if([r[@"count"] integerValue])[self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"★ %.1f · %@ ratings",[r[@"average"] doubleValue],r[@"count"]] size:15 weight:UIFontWeightMedium]];
-    [self.sheetStack addArrangedSubview:[self label:DMStr(p[@"address"]) size:14 weight:UIFontWeightRegular]];
-    if([ps[@"distance_meters"] respondsToSelector:@selector(doubleValue)]) [self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"%.0f m · %@ min walk · %@ min drive",[ps[@"distance_meters"] doubleValue],ps[@"walk_minutes"],ps[@"drive_minutes"]] size:14 weight:UIFontWeightMedium]];
+    NSDictionary*st=[m[@"settings"] isKindOfClass:NSDictionary.class]?m[@"settings"]:@{};
+    BOOL useKm=[DMStr(st[@"distance_unit"]) isEqual:@"km"];
+    UIStackView *infoStack = nil;
+    UIView *infoCard = [self cardViewWithStack:&infoStack];
+    if([r[@"count"] integerValue]){
+      UILabel *rl = [self label:[NSString stringWithFormat:@"★ %.1f · %@ ratings",[r[@"average"] doubleValue],r[@"count"]] size:15 weight:UIFontWeightSemibold];
+      rl.textColor = UIColor.systemOrangeColor;
+      [infoStack addArrangedSubview:rl];
+    }
+    if(DMStr(p[@"address"]).length){
+      UILabel *al = [self label:DMStr(p[@"address"]) size:14 weight:UIFontWeightRegular];
+      al.textColor = UIColor.secondaryLabelColor;
+      [infoStack addArrangedSubview:al];
+    }
+    if([ps[@"distance_meters"] respondsToSelector:@selector(doubleValue)]){
+      double dm = [ps[@"distance_meters"] doubleValue];
+      NSString *distStr = useKm ? (dm >= 1000.0 ? [NSString stringWithFormat:@"%.2f km", dm/1000.0] : [NSString stringWithFormat:@"%.0f m", dm])
+                                : [NSString stringWithFormat:@"%.2f mi", dm/1609.344];
+      [infoStack addArrangedSubview:[self label:[NSString stringWithFormat:@"%@ · %@ min walk · %@ min drive", distStr, ps[@"walk_minutes"], ps[@"drive_minutes"]] size:14 weight:UIFontWeightMedium]];
+    }
+    [self.sheetStack addArrangedSubview:infoCard];
     if(DMStr(p[@"phone"]).length) [self.sheetStack addArrangedSubview:[self button:[@"Call " stringByAppendingString:DMStr(p[@"phone"])] action:@selector(contactPlace:)]];
     if(DMStr(p[@"website"]).length) [self.sheetStack addArrangedSubview:[self button:@"Website" action:@selector(contactPlace:)]];
     UIStackView*a=[UIStackView new];a.distribution=UIStackViewDistributionFillEqually;a.spacing=7;
-    for(NSString*t in @[@"Directions",@"Share",([ps[@"saved"] boolValue]?@"Saved":@"Save"),@"Contribute"]){UIButton*b=[self button:t action:@selector(placeAction:)];[a addArrangedSubview:b];}
+    for(NSString*t in @[@"Directions",@"Share",([ps[@"saved"] boolValue]?@"Saved":@"Save"),@"Contribute"]){
+      UIButton*b = [t isEqual:@"Directions"] ? [self primaryButton:t action:@selector(placeAction:) color:UIColor.systemBlueColor] : [self button:t action:@selector(placeAction:)];
+      b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      [a addArrangedSubview:b];
+    }
     [self.sheetStack addArrangedSubview:a];
-    [self.sheetStack addArrangedSubview:[self label:@"Contributions" size:18 weight:UIFontWeightBold]];
+    UIStackView *cStack = nil;
+    UIView *cCard = [self cardViewWithStack:&cStack];
+    [cStack addArrangedSubview:[self label:@"Contributions" size:17 weight:UIFontWeightBold]];
     NSArray*rows=ps[@"contributions"]?:@[];
-    if(!rows.count)[self.sheetStack addArrangedSubview:[self label:@"Be the first to contribute." size:14 weight:UIFontWeightRegular]];
-    for(NSDictionary*x in rows)[self.sheetStack addArrangedSubview:[self label:DMStr(x[@"text"]) size:14 weight:UIFontWeightRegular]];
+    if(!rows.count)[cStack addArrangedSubview:[self label:@"Be the first to contribute." size:14 weight:UIFontWeightRegular]];
+    for(NSDictionary*x in rows)[cStack addArrangedSubview:[self label:DMStr(x[@"text"]) size:14 weight:UIFontWeightRegular]];
+    [self.sheetStack addArrangedSubview:cCard];
   } else if(you){
     NSDictionary *w = [ys[@"wallet"] isKindOfClass:NSDictionary.class] ? ys[@"wallet"] : @{};
+    NSDictionary *prof = [w[@"profile"] isKindOfClass:NSDictionary.class] ? w[@"profile"] : @{};
+    NSDictionary *st = [m[@"settings"] isKindOfClass:NSDictionary.class] ? m[@"settings"] : @{};
+    BOOL showAtls = st[@"show_atls_badge"] ? [st[@"show_atls_badge"] boolValue] : YES;
     NSString *mode = DMStr(w[@"mode"]);
     NSString *addr = DMStr(w[@"address"]);
-    NSString *pname = [w[@"profile"] isKindOfClass:NSDictionary.class] ? DMStr(w[@"profile"][@"name"]) : @"";
+    NSString *pname = DMStr(prof[@"name"]);
     BOOL connected = [mode isEqual:@"connected"] && addr.length > 0;
-    [self.sheetStack addArrangedSubview:[self label:@"You & Pera Wallet" size:24 weight:UIFontWeightBold]];
+
+    UIStackView *hdrStack = nil;
+    UIView *hdrCard = [self cardViewWithStack:&hdrStack];
+    UIStackView *hero = [UIStackView new];
+    hero.axis = UILayoutConstraintAxisHorizontal;
+    hero.alignment = UIStackViewAlignmentCenter;
+    hero.spacing = 14;
+    [hero addArrangedSubview:[self avatarViewWithProfile:prof connected:connected size:60]];
+    UIStackView *meta = [UIStackView new];
+    meta.axis = UILayoutConstraintAxisVertical;
+    meta.spacing = 4;
+    [meta addArrangedSubview:[self label:(pname.length ? pname : @"You & Pera Wallet") size:20 weight:UIFontWeightBold]];
+    [meta addArrangedSubview:[self label:(connected ? [NSString stringWithFormat:@"%@...%@", [addr substringToIndex:6], [addr substringFromIndex:addr.length-6]] : @"Guest mode") size:13 weight:UIFontWeightMedium]];
+    [hero addArrangedSubview:meta];
+    [hdrStack addArrangedSubview:hero];
+
     NSDictionary *bals = [w[@"balances"] isKindOfClass:NSDictionary.class] ? w[@"balances"] : @{};
     NSString *atlsStr = [bals[@"atls"] respondsToSelector:@selector(longLongValue)] ? [NSString stringWithFormat:@"%lld ATLS", [bals[@"atls"] longLongValue]] : @"— ATLS";
     NSString *algoStr = [bals[@"algo"] respondsToSelector:@selector(doubleValue)] ? [NSString stringWithFormat:@"%.4f ALGO", [bals[@"algo"] doubleValue]] : @"— ALGO";
-    NSString *acctText = connected
-      ? [NSString stringWithFormat:@"Connected via Pera / Algorand\n%@\nDisplay name: %@\nBalance: %@ · %@ (ASA 3804567837)", addr, pname.length ? pname : @"(not set)", atlsStr, algoStr]
-      : [NSString stringWithFormat:@"Guest mode\nDisplay name: %@\nNative Token: ATLS (ASA 3804567837)", pname.length ? pname : @"(not set)"];
-    [self.sheetStack addArrangedSubview:[self label:acctText size:14 weight:UIFontWeightRegular]];
+    if(showAtls){
+      UILabel *balLbl = [self pillLabel:[NSString stringWithFormat:@"%@ · %@ · ASA 3804567837", atlsStr, algoStr]
+                                     bg:[UIColor.systemBlueColor colorWithAlphaComponent:0.12]
+                                     fg:UIColor.systemBlueColor];
+      [hdrStack addArrangedSubview:balLbl];
+    }
+    [self.sheetStack addArrangedSubview:hdrCard];
     if(connected && !([bals[@"atls"] respondsToSelector:@selector(longLongValue)])) [self fetchAlgoBalances:addr];
     NSArray *verrs = [ys[@"validation_errors"] isKindOfClass:NSArray.class] ? ys[@"validation_errors"] : @[];
     for(id err in verrs){
@@ -556,33 +954,57 @@ DM_EXPORT void request_location(void){
       [self.sheetStack addArrangedSubview:el];
     }
     if(connected){
-      [self.sheetStack addArrangedSubview:[self button:@"Refresh ATLS Balance" action:@selector(refreshATLSBalance:)]];
-      [self.sheetStack addArrangedSubview:[self button:@"Disconnect Wallet" action:@selector(walletDisconnect:)]];
+      UIStackView *wb = [UIStackView new]; wb.distribution = UIStackViewDistributionFillEqually; wb.spacing = 8;
+      [wb addArrangedSubview:[self primaryButton:@"Refresh ATLS" action:@selector(refreshATLSBalance:) color:UIColor.systemBlueColor]];
+      UIButton *disc = [self button:@"Disconnect" action:@selector(walletDisconnect:)];
+      [disc setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
+      [wb addArrangedSubview:disc];
+      [self.sheetStack addArrangedSubview:wb];
     } else {
       UIButton *peraBtn = [self button:@"Connect Pera Algo Wallet" action:@selector(walletConnectPera:)];
       peraBtn.backgroundColor = UIColor.systemYellowColor;
       [self.sheetStack addArrangedSubview:peraBtn];
       [self.sheetStack addArrangedSubview:[self button:@"Enter Algorand Address" action:@selector(walletEnterAddress:)]];
     }
-    [self.sheetStack addArrangedSubview:[self button:@"Edit Display Name" action:@selector(walletEditName:)]];
+    UIStackView *profRow = [UIStackView new]; profRow.distribution = UIStackViewDistributionFillEqually; profRow.spacing = 8;
+    [profRow addArrangedSubview:[self button:@"Edit Name" action:@selector(walletEditName:)]];
+    [profRow addArrangedSubview:[self button:@"Change Picture" action:@selector(pickProfilePhoto:)]];
+    [self.sheetStack addArrangedSubview:profRow];
+
     NSDictionary *stats = [ys[@"user_stats"] isKindOfClass:NSDictionary.class] ? ys[@"user_stats"] : @{};
-    [self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your Data · %@ saved · %@ recent · %@ contributions", stats[@"saved"]?:@0, stats[@"recent"]?:@0, stats[@"contributions"]?:@0] size:13 weight:UIFontWeightMedium]];
-    [self.sheetStack addArrangedSubview:[self button:@"Export My Datoms (d5)" action:@selector(exportUserDatoms:)]];
-    [self.sheetStack addArrangedSubview:[self button:@"Clear My Local Data" action:@selector(clearUserData:)]];
-    [self.sheetStack addArrangedSubview:[self label:@"Saved Places" size:20 weight:UIFontWeightBold]];
+    UIStackView *dataStack = nil;
+    UIView *dataCard = [self cardViewWithStack:&dataStack];
+    [dataStack addArrangedSubview:[self label:@"Your Data & Saved Places" size:17 weight:UIFontWeightBold]];
+    [dataStack addArrangedSubview:[self label:[NSString stringWithFormat:@"%@ saved · %@ recent · %@ contributions", stats[@"saved"]?:@0, stats[@"recent"]?:@0, stats[@"contributions"]?:@0] size:13 weight:UIFontWeightMedium]];
     NSArray *saved=ys[@"saved_places"]?:@[];
-    if(!saved.count)[self.sheetStack addArrangedSubview:[self label:@"No saved places yet." size:14 weight:UIFontWeightRegular]];
-    for(NSDictionary *sp in saved)[self.sheetStack addArrangedSubview:[self label:DMStr(sp[@"name"]) size:15 weight:UIFontWeightMedium]];
-    [self.sheetStack addArrangedSubview:[self button:@"Settings" action:@selector(openSettings:)]];
-    [self.sheetStack addArrangedSubview:[self button:@"Close" action:@selector(closeSheet:)]];
+    if(!saved.count)[dataStack addArrangedSubview:[self label:@"No saved places yet." size:14 weight:UIFontWeightRegular]];
+    for(NSDictionary *sp in saved)[dataStack addArrangedSubview:[self label:DMStr(sp[@"name"]) size:15 weight:UIFontWeightMedium]];
+    UIStackView *dRow = [UIStackView new]; dRow.distribution = UIStackViewDistributionFillEqually; dRow.spacing = 8;
+    [dRow addArrangedSubview:[self button:@"Export Datoms" action:@selector(exportUserDatoms:)]];
+    UIButton *clr = [self button:@"Clear Data" action:@selector(clearUserData:)];
+    [clr setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
+    [dRow addArrangedSubview:clr];
+    [dataStack addArrangedSubview:dRow];
+    [self.sheetStack addArrangedSubview:dataCard];
+
+    UIStackView *footRow = [UIStackView new]; footRow.distribution = UIStackViewDistributionFillEqually; footRow.spacing = 8;
+    [footRow addArrangedSubview:[self primaryButton:@"Settings" action:@selector(openSettings:) color:UIColor.systemBlueColor]];
+    [footRow addArrangedSubview:[self button:@"Close" action:@selector(closeSheet:)]];
+    [self.sheetStack addArrangedSubview:footRow];
   } else if(con){
     [self.sheetStack addArrangedSubview:[self label:@"Contribute" size:24 weight:UIFontWeightBold]];
-    [self.sheetStack addArrangedSubview:[self label:@"Rate a place or contribute public map data (50 mi / 100 mi radius) to datom.maps on sol." size:15 weight:UIFontWeightRegular]];
+    UIStackView *conStack = nil;
+    UIView *conCard = [self cardViewWithStack:&conStack];
+    [conStack addArrangedSubview:[self label:@"Sync public map data (50 mi / 100 mi radius) to datom.maps on sol." size:14 weight:UIFontWeightRegular]];
     UIStackView *rad=[UIStackView new];rad.distribution=UIStackViewDistributionFillEqually;rad.spacing=8;
-    [rad addArrangedSubview:[self button:@"Contribute 50 mi" action:@selector(contributeRadius:)]];
-    [rad addArrangedSubview:[self button:@"Contribute 100 mi" action:@selector(contributeRadius:)]];
-    [self.sheetStack addArrangedSubview:rad];
-    for(NSString*t in @[@"Rate",@"Write review",@"Add photo",@"Submit",@"Close"])[self.sheetStack addArrangedSubview:[self button:t action:@selector(contributeAction:)]];
+    [rad addArrangedSubview:[self primaryButton:@"Contribute 50 mi" action:@selector(contributeRadius:) color:UIColor.systemBlueColor]];
+    [rad addArrangedSubview:[self primaryButton:@"Contribute 100 mi" action:@selector(contributeRadius:) color:UIColor.systemIndigoColor]];
+    [conStack addArrangedSubview:rad];
+    [self.sheetStack addArrangedSubview:conCard];
+    for(NSString*t in @[@"Rate",@"Write review",@"Add photo",@"Submit",@"Close"]){
+      UIButton *cb = [t isEqual:@"Submit"] ? [self primaryButton:t action:@selector(contributeAction:) color:UIColor.systemGreenColor] : [self button:t action:@selector(contributeAction:)];
+      [self.sheetStack addArrangedSubview:cb];
+    }
   }
 }
 - (void)closeSheet:(id)x{
@@ -676,7 +1098,7 @@ DM_EXPORT void request_location(void){
     DMEvent(@"profile-update",@{@"name":a.textFields.firstObject.text?:@""});
   }]];
   [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-  [self presentViewController:a animated:YES completion:nil];
+  [(self.presentedViewController ?: self) presentViewController:a animated:YES completion:nil];
 }
 - (void)clearUserData:(id)x{
   UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Clear Local User Data?" message:@"Removes saved places, recent searches, contributions, and disconnects wallet." preferredStyle:UIAlertControllerStyleAlert];
@@ -714,7 +1136,34 @@ DM_EXPORT void request_location(void){
   }] resume];
 }
 - (void)contributeAction:(UIButton*)b{NSString*t=b.currentTitle;if([t isEqual:@"Close"]){[self closeSheet:nil];return;}if([t isEqual:@"Add photo"]){DMEvent(@"pick-photo",@{});return;}UIAlertController*a=[UIAlertController alertControllerWithTitle:t message:nil preferredStyle:UIAlertControllerStyleAlert];[a addTextFieldWithConfigurationHandler:^(UITextField*f){f.placeholder=[t isEqual:@"Rate"]?@"Rating 1–5 stars":@"Your review";f.keyboardType=[t isEqual:@"Rate"]?UIKeyboardTypeNumberPad:UIKeyboardTypeDefault;}];[a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){NSString*v=a.textFields.firstObject.text?:@"";if([t isEqual:@"Rate"])DMEvent(@"rating",@{@"value":@([v integerValue])});else{DMEvent(@"review",@{@"value":v});if([t isEqual:@"Submit"])DMEvent(@"submit-contribution",@{});}}]];[a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];}
-- (void)picker:(PHPickerViewController*)p didFinishPicking:(NSArray<PHPickerResult*>*)results{[p dismissViewControllerAnimated:YES completion:nil];if(!results.count)return;[results.firstObject.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(UIImage*i,NSError*e){if(!i||e)return;NSData*d=UIImageJPEGRepresentation(i,.8);if(d.length<900000)DMEvent(@"photo",@{@"value":[@"data:image/jpeg;base64," stringByAppendingString:[d base64EncodedStringWithOptions:0]]});}];}
+- (void)picker:(PHPickerViewController*)p didFinishPicking:(NSArray<PHPickerResult*>*)results{
+  BOOL forProfile = self.pickingProfilePhoto;
+  self.pickingProfilePhoto = NO;
+  [p dismissViewControllerAnimated:YES completion:nil];
+  if(!results.count)return;
+  [results.firstObject.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(UIImage*i,NSError*e){
+    if(!i||e)return;
+    if(forProfile){
+      CGFloat target = 256.0;
+      CGFloat scale = MAX(target / i.size.width, target / i.size.height);
+      CGSize drawSize = CGSizeMake(i.size.width * scale, i.size.height * scale);
+      CGRect drawRect = CGRectMake((target - drawSize.width)/2.0, (target - drawSize.height)/2.0, drawSize.width, drawSize.height);
+      UIGraphicsImageRenderer *ren = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(target, target)];
+      UIImage *thumb = [ren imageWithActions:^(UIGraphicsImageRendererContext *ctx){ [i drawInRect:drawRect]; }];
+      NSData *d = UIImageJPEGRepresentation(thumb, 0.72);
+      if(d && d.length < 280000){
+        NSString *url = [@"data:image/jpeg;base64," stringByAppendingString:[d base64EncodedStringWithOptions:0]];
+        dispatch_async(dispatch_get_main_queue(), ^{ DMEvent(@"profile-avatar", @{@"avatar": url}); });
+      }
+    } else {
+      NSData*d=UIImageJPEGRepresentation(i,.8);
+      if(d.length<900000){
+        NSString *url = [@"data:image/jpeg;base64," stringByAppendingString:[d base64EncodedStringWithOptions:0]];
+        dispatch_async(dispatch_get_main_queue(), ^{ DMEvent(@"photo",@{@"value":url}); });
+      }
+    }
+  }];
+}
 @end
 
 @implementation DMAppDelegate

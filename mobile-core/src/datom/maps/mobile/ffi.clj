@@ -25,8 +25,13 @@
         w (wallet/load-store storage-dir)
         saved-file (io/file storage-dir "saved.edn")
         recents-file (io/file storage-dir "recents.edn")
+        settings-file (io/file storage-dir "settings.edn")
         read-vec (fn [f] (try (let [v (edn/read-string (slurp f :encoding "UTF-8"))] (if (vector? v) v [])) (catch Exception _ [])))
-        initial (assoc state/initial :saved_ids (read-vec saved-file) :recent_searches (vec (take 10 (read-vec recents-file))))
+        read-map (fn [f default] (try (let [v (edn/read-string (slurp f :encoding "UTF-8"))] (if (map? v) (merge default v) default)) (catch Exception _ default)))
+        initial (assoc state/initial
+                       :saved_ids (read-vec saved-file)
+                       :recent_searches (vec (take 10 (read-vec recents-file)))
+                       :settings (read-map settings-file (:settings state/initial)))
         s (atom initial)]
     (.mkdirs (io/file storage-dir))
     (reset! runtime {:places places :search-path search-path :storage-dir storage-dir :contributions (atom cs) :wallet (atom w) :state s})
@@ -82,7 +87,19 @@
 
                    "profile-update"
                    (try
-                     (let [w2 (wallet/update-profile @wallet (or (get event "name") (get event "value")))]
+                     (let [nm (if (contains? event "name") (get event "name") (when (contains? event "value") (get event "value")))
+                           av (if (contains? event "avatar") (get event "avatar") :datom.maps.mobile.wallet/keep)
+                           w2 (wallet/update-profile @wallet nm av)]
+                       (reset! wallet w2)
+                       (wallet/persist! storage-dir w2)
+                       (assoc-in @state [:you_sheet :validation_errors] []))
+                     (catch Exception e
+                       (assoc-in @state [:you_sheet :validation_errors] [(.getMessage e)])))
+
+                   "profile-avatar"
+                   (try
+                     (let [av (or (get event "avatar") (get event "value"))
+                           w2 (wallet/update-avatar @wallet av)]
                        (reset! wallet w2)
                        (wallet/persist! storage-dir w2)
                        (assoc-in @state [:you_sheet :validation_errors] []))
@@ -100,8 +117,9 @@
                        (contributions/persist! storage-dir [])
                        (spit (io/file storage-dir "saved.edn") "[]")
                        (spit (io/file storage-dir "recents.edn") "[]")
+                       (spit (io/file storage-dir "settings.edn") (pr-str (:settings state/initial)))
                        (-> @state
-                           (assoc :saved_ids [] :recent_searches [])
+                           (assoc :saved_ids [] :recent_searches [] :settings (:settings state/initial))
                            (assoc-in [:you_sheet :validation_errors] [])))
 
                    (state/reduce-state @state event places))]
@@ -109,6 +127,8 @@
           (spit (io/file storage-dir "saved.edn") (pr-str (vec (:saved_ids next)))))
         (when (not= (:recent_searches @state) (:recent_searches next))
           (spit (io/file storage-dir "recents.edn") (pr-str (vec (:recent_searches next)))))
+        (when (not= (:settings @state) (:settings next))
+          (spit (io/file storage-dir "settings.edn") (pr-str (:settings next))))
         (when (and (= "sync-places" (get event "type")) (vector? (get event "places")) (seq (get event "places")))
           (swap! runtime update :places (fn [old]
                                           (->> (concat old (get event "places"))
