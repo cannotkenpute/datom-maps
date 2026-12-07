@@ -811,7 +811,10 @@ public final class MapsActivity extends Activity {
         String subtitle = subtitle(place);
         if (!subtitle.isEmpty()) content.addView(label(subtitle, 14, MUTED, false));
 
-        rowText(content, "Rating unavailable", 14, MUTED, 10);
+        String status = text(place, "status");
+        if ("open".equals(status)) rowText(content, "Open", 14, 0xff188038, 10);
+        else if ("permanently_closed".equals(status)) rowText(content, "Permanently closed", 14, 0xffb3261e, 10);
+        rowText(content, "Rating unavailable", 14, MUTED, status.isEmpty() ? 10 : 2);
         LinearLayout actions = new LinearLayout(this);
         Button share = button("Share", 14, BLUE, PAPER, 18, LINE);
         share.setOnClickListener(v -> share(place));
