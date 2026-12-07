@@ -1,6 +1,9 @@
 name: Build unsigned UIKit-OSM iPhone IPA
 on:
   workflow_dispatch:
+  push:
+    branches: [native-jolt-integration]
+    paths: ['ios-uikit-osm/**', 'mobile-core/**', '.github/workflows/ios-uikit-osm.yml']
 permissions:
   contents: read
 jobs:
