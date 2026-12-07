@@ -38,7 +38,14 @@
     (is (every? #(and (= "Food & Drink" (:category_group %))
                       (<= 39.95 (:lat %) 39.954) (<= -75.16 (:lon %) -75.15))
                 (:pins in-bounds)))
-    (is (= "" (:category (event "category" {:group ""}))))))
+    (is (= "" (:category (event "category" {:group ""}))))
+    ;; Filtering to a category must preserve the web's global name ordering,
+    ;; rather than re-sorting the matching subset by a different key.
+    (let [all-ids (ids (:results (event "category" {:group ""})))
+          food-ids (ids (:results (event "category" {:group "Food & Drink"})))
+          positions (filterv #(<= 0 %) (mapv #(.indexOf all-ids %) food-ids))]
+      (is (every? #(<= 0 %) positions))
+      (is (= positions (vec (sort positions)))))))
 
 (deftest selection-and-invalid-events-are-transactional
   (is (= 0 (core/start places-path search-path)))
