@@ -32,9 +32,11 @@
       s)))
 (defn view-model [s places contributions wallet]
   (let [cat (:active_category s) q (:search_query s)
-        ids (:place_ids (search/matching places [] {:query q :category cat}))
+        id-set (set (:place_ids (search/matching places [] {:query q :category cat})))
         selected (catalog/by-id places (:selected_place_id s))
-        markers (mapv (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")}) (filter #(some #{(get % "id")} ids) places))
+        markers (into [] (comp (filter #(contains? id-set (get % "id")))
+                               (map (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")})))
+                      places)
         approved (if selected (contributions/read-for-place contributions (get selected "id")) [])
         ratings (keep :rating approved) n (count ratings)]
     {:top_bar {:search_query q :view_mode (:view_mode s) :active_category cat :categories (catalog/categories places) :profile_badge (if (= "connected" (:mode wallet)) "connected" "guest")}

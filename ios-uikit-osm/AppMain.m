@@ -95,12 +95,10 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (UIButton*)button:(NSString*)title action:(SEL)sel{
   UIButton*b=[UIButton buttonWithType:UIButtonTypeSystem];
   [b setTitle:title forState:UIControlStateNormal];
+  [b setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
   b.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
   b.backgroundColor=UIColor.secondarySystemBackgroundColor;
   b.layer.cornerRadius=18;
-  UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
-  cfg.contentInsets = NSDirectionalEdgeInsetsMake(9,14,9,14);
-  b.configuration = cfg;
   if(sel)[b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
   return b;
 }
@@ -267,8 +265,8 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (void)profile:(id)x{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@"you"});}
 - (void)openSettings:(id)x{
   self.localSettingsOpen=YES;
+  [self render:self.model ?: @{}];
   if(DMDispatchFn) DMEvent(@"settings",@{@"value":@"open"});
-  else [self render:self.model ?: @{}];
 }
 - (void)copyDebugLogs:(id)x{
   NSString *logs = DMGetDebugLogs();
@@ -360,7 +358,16 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   if(DMDispatchFn){DMEvent(@"settings",@{@"value":@"close"});DMEvent(@"tab",@{@"value":@"explore"});}
   else [self render:self.model ?: @{}];
 }
-- (void)placeAction:(UIButton*)b{if([b.currentTitle isEqual:@"Directions"])DMEvent(@"open-directions",@{@"id":self.selectedID?:@""});else if([b.currentTitle isEqual:@"Share"])DMEvent(@"share",@{@"id":self.selectedID?:@""});else if([b.currentTitle isEqual:@"Contribute"])DMEvent(@"tab",@{@"value":@"contribute"});else [self contributeAction:b];}
+- (void)placeAction:(UIButton*)b{
+  NSString *t = b.currentTitle ?: @"";
+  if([t isEqual:@"Directions"])DMEvent(@"open-directions",@{@"id":self.selectedID?:@""});
+  else if([t isEqual:@"Share"])DMEvent(@"share",@{@"id":self.selectedID?:@""});
+  else if([t isEqual:@"Contribute"])DMEvent(@"tab",@{@"value":@"contribute"});
+  else if([t isEqual:@"Save"]){
+    DMLog(@"saved place %@", self.selectedID);
+    [b setTitle:@"Saved" forState:UIControlStateNormal];
+  }
+}
 - (void)contributeAction:(UIButton*)b{NSString*t=b.currentTitle;if([t isEqual:@"Close"]){[self closeSheet:nil];return;}if([t isEqual:@"Add photo"]){DMEvent(@"pick-photo",@{});return;}UIAlertController*a=[UIAlertController alertControllerWithTitle:t message:nil preferredStyle:UIAlertControllerStyleAlert];[a addTextFieldWithConfigurationHandler:^(UITextField*f){f.placeholder=[t isEqual:@"Rate"]?@"Rating 1–5 stars":@"Your review";f.keyboardType=[t isEqual:@"Rate"]?UIKeyboardTypeNumberPad:UIKeyboardTypeDefault;}];[a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){NSString*v=a.textFields.firstObject.text?:@"";if([t isEqual:@"Rate"])DMEvent(@"rating",@{@"value":@([v integerValue])});else{DMEvent(@"review",@{@"value":v});if([t isEqual:@"Submit"])DMEvent(@"submit-contribution",@{});}}]];[a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];}
 - (void)picker:(PHPickerViewController*)p didFinishPicking:(NSArray<PHPickerResult*>*)results{[p dismissViewControllerAnimated:YES completion:nil];if(!results.count)return;[results.firstObject.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(UIImage*i,NSError*e){if(!i||e)return;NSData*d=UIImageJPEGRepresentation(i,.8);if(d.length<900000)DMEvent(@"photo",@{@"value":[@"data:image/jpeg;base64," stringByAppendingString:[d base64EncodedStringWithOptions:0]]});}];}
 @end
@@ -379,8 +386,11 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   [[NSFileManager defaultManager]createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
   DMLog(@"bundle places=%@ search=%@ initFn=%p", c.path, s.path, DMInitFn);
   if(c&&s&&DMInitFn){
-    int rc=DMInitFn(c.path.UTF8String,s.path.UTF8String,d.UTF8String);
-    DMLog(@"DMInitFn rc=%d", rc);
+    NSString *cp = [c.path copy], *sp = [s.path copy], *dp = [d copy];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      int rc = DMInitFn(cp.UTF8String, sp.UTF8String, dp.UTF8String);
+      DMLog(@"DMInitFn rc=%d", rc);
+    });
   }
   return YES;
 }
