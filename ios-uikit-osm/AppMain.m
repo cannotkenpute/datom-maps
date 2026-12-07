@@ -94,12 +94,12 @@ DM_EXPORT void request_location(void){
   dispatch_async(dispatch_get_main_queue(),^{
     DMRoot*r=DMController;
     if(!r)return;
-    if(!r.location){r.location=[CLLocationManager new];r.location.delegate=r;}
+    if(!r.location){r.location=[CLLocationManager new];r.location.delegate=r;r.location.desiredAccuracy=kCLLocationAccuracyBest;r.location.distanceFilter=10;}
     CLAuthorizationStatus st=r.location.authorizationStatus;
     if(st==kCLAuthorizationStatusNotDetermined){
       [r.location requestWhenInUseAuthorization];
     } else if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
-      [r.location requestLocation];
+      [r.location startUpdatingLocation];
     } else {
       DMLog(@"location permission denied/restricted (%d)", (int)st);
     }
@@ -421,11 +421,19 @@ DM_EXPORT void request_location(void){
 - (void)zoomIn:(id)x{[self.map zoomBy:1];}
 - (void)zoomOut:(id)x{[self.map zoomBy:-1];}
 - (void)recenter:(id)x{DMEvent(@"request-location",@{});}
-- (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{if(a.count){[self.map recenterOn:a.lastObject.coordinate];CLLocationCoordinate2D c=a.lastObject.coordinate;DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});[self queryGlobal:@""];}}
+- (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{
+  if(!a.count)return;
+  CLLocation *loc = a.lastObject;
+  DMLog(@"location update %.5f,%.5f acc=%.1fm", loc.coordinate.latitude, loc.coordinate.longitude, loc.horizontalAccuracy);
+  if(loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 100) [m stopUpdatingLocation];
+  if(self.map.zoomLevel < 15) self.map.zoomLevel = 16;
+  [self.map recenterOn:loc.coordinate];
+  [self syncCameraNow];
+}
 - (void)locationManager:(CLLocationManager*)m didFailWithError:(NSError*)e{DMLog(@"location error: %@", e.localizedDescription);}
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager*)m{
   CLAuthorizationStatus st=m.authorizationStatus;
-  if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways)[m requestLocation];
+  if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways)[m startUpdatingLocation];
 }
 - (void)dragSheet:(UIPanGestureRecognizer*)p{if(p.state!=UIGestureRecognizerStateEnded)return;CGFloat dy=[p translationInView:self.view].y;if(dy>100){if(self.expanded)DMEvent(@"detent",@{@"value":@"compact"});else DMEvent(@"dismiss-place",@{});}else if(dy < -35)DMEvent(@"detent",@{@"value":@"expanded"});}
 - (void)render:(NSDictionary*)m{

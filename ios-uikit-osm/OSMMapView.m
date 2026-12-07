@@ -140,10 +140,10 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 }
 - (void)redraw {
     if(self.bounds.size.width<1||self.bounds.size.height<1)return;
-    CGPoint center=OSMProject(self.centerCoordinate,self.zoomLevel); NSInteger n=1<<self.zoomLevel; NSInteger minX=floor((center.x-self.bounds.size.width/2)/OSMTileSize), maxX=floor((center.x+self.bounds.size.width/2)/OSMTileSize), minY=floor((center.y-self.bounds.size.height/2)/OSMTileSize), maxY=floor((center.y+self.bounds.size.height/2)/OSMTileSize); NSMutableSet *keep=[NSMutableSet new];
-    for(NSInteger x=minX;x<=maxX;x++)for(NSInteger y=minY;y<=maxY;y++){ NSInteger tx=((x%n)+n)%n; NSString *key=[NSString stringWithFormat:@"%ld/%ld/%ld",(long)self.zoomLevel,(long)tx,(long)y]; [keep addObject:key]; UIImageView *v=self.tiles[key]; if(!v){v=[[UIImageView alloc]initWithFrame:CGRectZero];v.contentMode=UIViewContentModeScaleToFill;v.backgroundColor=[UIColor colorWithWhite:.9 alpha:1];[self.canvas addSubview:v];self.tiles[key]=v;} v.frame=CGRectMake(x*OSMTileSize-center.x+self.bounds.size.width/2,y*OSMTileSize-center.y+self.bounds.size.height/2,OSMTileSize,OSMTileSize); [self requestTileZ:self.zoomLevel x:x y:y image:v]; }
+    CGPoint center=OSMProject(self.centerCoordinate,self.zoomLevel); NSInteger n=1<<self.zoomLevel; NSInteger minX=floor((center.x-self.bounds.size.width/2)/OSMTileSize)-1, maxX=floor((center.x+self.bounds.size.width/2)/OSMTileSize)+1, minY=floor((center.y-self.bounds.size.height/2)/OSMTileSize)-1, maxY=floor((center.y+self.bounds.size.height/2)/OSMTileSize)+1; NSMutableSet *keep=[NSMutableSet new];
+    for(NSInteger x=minX;x<=maxX;x++)for(NSInteger y=minY;y<=maxY;y++){ NSInteger tx=((x%n)+n)%n; NSString *key=[NSString stringWithFormat:@"%ld/%ld/%ld",(long)self.zoomLevel,(long)tx,(long)y]; [keep addObject:key]; UIImageView *v=self.tiles[key]; if(!v){v=[[UIImageView alloc]initWithFrame:CGRectZero];v.contentMode=UIViewContentModeScaleToFill;v.backgroundColor=[UIColor colorWithWhite:.92 alpha:1];[self.canvas insertSubview:v atIndex:0];self.tiles[key]=v;} v.frame=CGRectMake(x*OSMTileSize-center.x+self.bounds.size.width/2,y*OSMTileSize-center.y+self.bounds.size.height/2,OSMTileSize,OSMTileSize); [self requestTileZ:self.zoomLevel x:x y:y image:v]; }
     for(NSString *k in self.tiles.allKeys.copy)if(![keep containsObject:k]){[self.tiles[k]removeFromSuperview];[self.tiles removeObjectForKey:k];}
-    for(UIView *v in self.pins.allValues)[v removeFromSuperview];[self.pins removeAllObjects];
+    NSMutableSet *keepPins=[NSMutableSet new];
     NSMutableDictionary<NSString *, NSMutableArray<NSDictionary *> *> *groups=[NSMutableDictionary new];
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
     for(NSDictionary *m in self.markers){
@@ -156,7 +156,27 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         if(!groups[cell])groups[cell]=[NSMutableArray new];
         [groups[cell] addObject:@{@"row":m,@"point":[NSValue valueWithCGPoint:screen],@"coord":[NSValue valueWithCGPoint:CGPointMake(c.latitude,c.longitude)]}];
     }
-    for(NSString *cell in groups){NSArray *group=groups[cell]; BOOL cluster=group.count>1; NSDictionary *first=group.firstObject; CGPoint point=[first[@"point"] CGPointValue],coord=[first[@"coord"] CGPointValue]; NSString *pid=cluster?[NSString stringWithFormat:@"cluster:%@",cell]:([first[@"row"][@"id"] isKindOfClass:NSString.class]?first[@"row"][@"id"]:@""); UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem]; CGFloat size=cluster?42:34; b.frame=CGRectMake(point.x-size/2,point.y-size, size, size+8); b.layer.cornerRadius=size/2;b.backgroundColor=cluster?UIColor.systemIndigoColor:UIColor.systemRedColor;[b setTitle:cluster?[NSString stringWithFormat:@"%lu",(unsigned long)group.count]:@"●" forState:UIControlStateNormal];[b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];b.accessibilityIdentifier=pid;b.accessibilityValue=[NSString stringWithFormat:@"%.8f,%.8f",coord.x,coord.y];[b addTarget:self action:@selector(pinTapped:) forControlEvents:UIControlEventTouchUpInside];[self.canvas addSubview:b];self.pins[pid]=b; }
+    for(NSString *cell in groups){
+        NSArray *group=groups[cell]; BOOL cluster=group.count>1; NSDictionary *first=group.firstObject; CGPoint point=[first[@"point"] CGPointValue],coord=[first[@"coord"] CGPointValue];
+        NSString *pid=cluster?[NSString stringWithFormat:@"cluster:%@",cell]:([first[@"row"][@"id"] isKindOfClass:NSString.class]?first[@"row"][@"id"]:@"");
+        [keepPins addObject:pid];
+        UIButton *b=self.pins[pid];
+        CGFloat size=cluster?42:34;
+        if(!b){
+            b=[UIButton buttonWithType:UIButtonTypeSystem];
+            b.layer.cornerRadius=size/2;
+            [b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+            [b addTarget:self action:@selector(pinTapped:) forControlEvents:UIControlEventTouchUpInside];
+            [self.canvas addSubview:b];
+            self.pins[pid]=b;
+        }
+        b.frame=CGRectMake(point.x-size/2,point.y-size, size, size+8);
+        b.backgroundColor=cluster?UIColor.systemIndigoColor:UIColor.systemRedColor;
+        [b setTitle:cluster?[NSString stringWithFormat:@"%lu",(unsigned long)group.count]:@"●" forState:UIControlStateNormal];
+        b.accessibilityIdentifier=pid;
+        b.accessibilityValue=[NSString stringWithFormat:@"%.8f,%.8f",coord.x,coord.y];
+    }
+    for(NSString *k in self.pins.allKeys.copy)if(![keepPins containsObject:k]){[self.pins[k] removeFromSuperview];[self.pins removeObjectForKey:k];}
     self.attribution.frame=CGRectMake(7,self.bounds.size.height-22,190,16);[self bringSubviewToFront:self.attribution];
 }
 - (void)pinTapped:(UIButton *)b { if([b.accessibilityIdentifier hasPrefix:@"cluster:"]){NSArray *c=[b.accessibilityValue componentsSeparatedByString:@","];if(c.count==2){self.centerCoordinate=CLLocationCoordinate2DMake([c[0] doubleValue],[c[1] doubleValue]);[self zoomBy:1];}return;} if(self.selectionHandler)self.selectionHandler(b.accessibilityIdentifier); }
