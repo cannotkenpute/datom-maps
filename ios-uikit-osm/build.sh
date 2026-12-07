@@ -18,7 +18,7 @@ case "$pack:$output:$sdk:$project" in *"'"*) die "build paths must not contain a
 case "$bundle" in ''|*[!A-Za-z0-9.-]*) die 'BUNDLE_ID must contain only alphanumerics, dots and hyphens';; esac
 mkdir -p "$output"; work=$(mktemp -d "$output/.datom-osm.XXXXXX"); trap 'rm -rf "$work"' EXIT
 stage="$work/DatomMaps.app"; mkdir "$stage"; cp "$project/Info.plist" "$stage/Info.plist"; /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $bundle" "$stage/Info.plist"
-cp "$project/../ios/resources/places.json" "$project/../ios/resources/search.edn" "$stage/"
+cp "$project/../ios/resources/places.json" "$project/../ios/resources/search.edn" "$project/../ios/resources/icons/"*.png "$stage/"
 minos=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$stage/Info.plist"); triple="arm64-apple-ios$minos"
 xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default -O2 -I"$project/../mobile-core/include" -c "$project/AppMain.m" -o "$work/AppMain.o"
 xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default -O2 -I"$project/../mobile-core/include" -c "$project/OSMMapView.m" -o "$work/OSMMapView.o"

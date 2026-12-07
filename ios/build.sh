@@ -18,7 +18,7 @@ app="$output/DatomMaps.app"
 dry_run=${DRY_RUN:-0}
 case $#:$* in 0:) ;; 1:--dry-run) dry_run=1 ;; *) die 'usage: build.sh [--dry-run]' ;; esac
 if [ "$dry_run" = 1 ]; then
-    printf '%s\n' "project: $ios_dir" "Jolt: $jolt build -m datom.maps.ios --target tpb64l --target-pack $pack" \
+    printf '%s\n' "project: $ios_dir" "Jolt: $jolt build -m datom.maps.ios-app --target tpb64l --target-pack $pack" \
         "SDK: iphoneos (arm64)" "bundle: $app ($bundle_id)" \
         "resources: $ios_dir/resources/places.json $ios_dir/resources/search.edn"
     exit 0
@@ -30,7 +30,7 @@ for f in link-libs libkernel.a petite.boot scheme.boot scheme.h xpatch lib/libff
     [ -s "$pack/$f" ] || die "target pack missing $f at $pack; set PACK to the raylib-ios tpb64l device pack (not sim)."
 done
 link_libs=$(tr '\r\n' '  ' < "$pack/link-libs")
-for f in deps.edn NativeMap.m Info.plist resources/places.json resources/search.edn; do
+for f in deps.edn AppMain.m Info.plist resources/places.json resources/search.edn ../mobile-core/include/datom_mobile.h; do
     [ -s "$ios_dir/$f" ] || die "missing $ios_dir/$f"
 done
 
@@ -51,19 +51,17 @@ minos=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$plist")
 case "$minos" in ''|*[!0-9.]*) die 'invalid MinimumOSVersion in Info.plist' ;; esac
 triple="arm64-apple-ios$minos"
 plutil -lint "$plist"
-cp "$ios_dir/resources/places.json" "$ios_dir/resources/search.edn" "$stage/"
+cp "$ios_dir/resources/places.json" "$ios_dir/resources/search.edn" "$ios_dir/resources/icons/"*.png "$stage/"
 
-for adapter in NativeMap NativeContributions NativeWallet; do
-    xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default \
-        -O2 -c "$ios_dir/$adapter.m" -o "$work/$adapter.o"
-done
+xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default \
+    -O2 -I"$ios_dir/../mobile-core/include" -c "$ios_dir/AppMain.m" -o "$work/AppMain.o"
 # Link the object directly (not a lazy archive), and export symbols for Jolt's
 # dlsym lookups. Suppress the linker's automatic ad-hoc signature.
 cd "$ios_dir"
 JOLT_TARGET_CC='xcrun --sdk iphoneos clang' \
 JOLT_TARGET_ARCH_FLAG="-target $triple -isysroot '$sdk'" \
-JOLT_TARGET_LINK_LIBS="'$work/NativeMap.o' '$work/NativeContributions.o' '$work/NativeWallet.o' -L'$pack/lib' $link_libs -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework MapKit -framework CoreLocation -framework PhotosUI -framework ImageIO -framework CoreGraphics -framework Security -lobjc" \
-    "$jolt" build -m datom.maps.ios -o "$stage/DatomMaps" --target tpb64l --target-pack "$pack"
+JOLT_TARGET_LINK_LIBS="'$work/AppMain.o' -L'$pack/lib' $link_libs -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework MapKit -framework CoreLocation -framework PhotosUI -lobjc" \
+    "$jolt" build -m datom.maps.ios-app -o "$stage/DatomMaps" --target tpb64l --target-pack "$pack"
 rm -rf "$stage/DatomMaps.build"
 sh "$ios_dir/ipa.sh" --check "$stage"
 if [ -e "$app" ] || [ -L "$app" ]; then
