@@ -563,7 +563,7 @@ public final class MapsActivity extends Activity {
                 chip.setOnClickListener(v -> {
                     hideResults();
                     showResults = true;
-                    send("category", payload("group", active ? "" : group), false);
+                    send("category", payload("group", group.equals(chipSelected) ? "" : group), false);
                 });
             }
         } else {
