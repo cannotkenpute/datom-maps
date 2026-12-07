@@ -541,10 +541,14 @@ DM_EXPORT void request_location(void){
     NSString *pname = [w[@"profile"] isKindOfClass:NSDictionary.class] ? DMStr(w[@"profile"][@"name"]) : @"";
     BOOL connected = [mode isEqual:@"connected"] && addr.length > 0;
     [self.sheetStack addArrangedSubview:[self label:@"You & Pera Wallet" size:24 weight:UIFontWeightBold]];
+    NSDictionary *bals = [w[@"balances"] isKindOfClass:NSDictionary.class] ? w[@"balances"] : @{};
+    NSString *atlsStr = [bals[@"atls"] respondsToSelector:@selector(longLongValue)] ? [NSString stringWithFormat:@"%lld ATLS", [bals[@"atls"] longLongValue]] : @"— ATLS";
+    NSString *algoStr = [bals[@"algo"] respondsToSelector:@selector(doubleValue)] ? [NSString stringWithFormat:@"%.4f ALGO", [bals[@"algo"] doubleValue]] : @"— ALGO";
     NSString *acctText = connected
-      ? [NSString stringWithFormat:@"Connected via Pera / Algorand\n%@\nDisplay name: %@", addr, pname.length ? pname : @"(not set)"]
-      : [NSString stringWithFormat:@"Guest mode\nDisplay name: %@", pname.length ? pname : @"(not set)"];
+      ? [NSString stringWithFormat:@"Connected via Pera / Algorand\n%@\nDisplay name: %@\nBalance: %@ · %@ (ASA 3804567837)", addr, pname.length ? pname : @"(not set)", atlsStr, algoStr]
+      : [NSString stringWithFormat:@"Guest mode\nDisplay name: %@\nNative Token: ATLS (ASA 3804567837)", pname.length ? pname : @"(not set)"];
     [self.sheetStack addArrangedSubview:[self label:acctText size:14 weight:UIFontWeightRegular]];
+    if(connected && !([bals[@"atls"] respondsToSelector:@selector(longLongValue)])) [self fetchAlgoBalances:addr];
     NSArray *verrs = [ys[@"validation_errors"] isKindOfClass:NSArray.class] ? ys[@"validation_errors"] : @[];
     for(id err in verrs){
       UILabel *el = [self label:DMStr(err) size:13 weight:UIFontWeightMedium];
@@ -552,6 +556,7 @@ DM_EXPORT void request_location(void){
       [self.sheetStack addArrangedSubview:el];
     }
     if(connected){
+      [self.sheetStack addArrangedSubview:[self button:@"Refresh ATLS Balance" action:@selector(refreshATLSBalance:)]];
       [self.sheetStack addArrangedSubview:[self button:@"Disconnect Wallet" action:@selector(walletDisconnect:)]];
     } else {
       UIButton *peraBtn = [self button:@"Connect Pera Algo Wallet" action:@selector(walletConnectPera:)];
@@ -603,6 +608,29 @@ DM_EXPORT void request_location(void){
   [self queryGlobal:@""];
 }
 - (ASPresentationAnchor)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession *)session{return self.view.window;}
+- (void)fetchAlgoBalances:(NSString*)addr{
+  if(!addr.length)return;
+  NSURL *u=[NSURL URLWithString:[NSString stringWithFormat:@"https://mainnet-api.algonode.cloud/v2/accounts/%@", addr]];
+  [[NSURLSession.sharedSession dataTaskWithURL:u completionHandler:^(NSData *d, NSURLResponse *r, NSError *e){
+    if(e||!d)return;
+    NSDictionary *j=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+    if(![j isKindOfClass:NSDictionary.class])return;
+    double algo=[j[@"amount"] doubleValue]/1000000.0;
+    long long atls=0;
+    NSArray *assets=[j[@"assets"] isKindOfClass:NSArray.class]?j[@"assets"]:@[];
+    for(NSDictionary *a in assets){
+      if([a[@"asset-id"] longLongValue]==3804567837LL){ atls=[a[@"amount"] longLongValue]; break; }
+    }
+    DMLog(@"ATLS balance=%lld ALGO=%.4f", atls, algo);
+    dispatch_async(dispatch_get_main_queue(),^{
+      DMEvent(@"wallet-balances",@{@"algo":@(algo),@"atls":@(atls)});
+    });
+  }] resume];
+}
+- (void)refreshATLSBalance:(id)x{
+  NSString *addr=DMStr(self.model[@"you_sheet"][@"wallet"][@"address"]);
+  if(addr.length)[self fetchAlgoBalances:addr];
+}
 - (void)walletConnectPera:(id)x{
   NSURL *authURL=[NSURL URLWithString:@"https://68.183.229.229:8791/auth/pera?callback=datom-maps%3A%2F%2Fpera-callback"];
   DMLog(@"starting ASWebAuthenticationSession for Pera Wallet");
@@ -617,7 +645,10 @@ DM_EXPORT void request_location(void){
     if(addr.length){
       dispatch_async(dispatch_get_main_queue(),^{
         __strong typeof(weakSelf) s=weakSelf;
-        if(s) DMEvent(@"wallet-connect-address",@{@"address":addr,@"method":@"pera"});
+        if(s){
+          DMEvent(@"wallet-connect-address",@{@"address":addr,@"method":@"pera"});
+          [s fetchAlgoBalances:addr];
+        }
       });
     }
   }];
@@ -633,6 +664,7 @@ DM_EXPORT void request_location(void){
   [a addAction:[UIAlertAction actionWithTitle:@"Connect" style:UIAlertActionStyleDefault handler:^(UIAlertAction *act){
     NSString *addr = a.textFields.firstObject.text ?: @"";
     DMEvent(@"wallet-connect-address",@{@"address":addr,@"method":@"pera"});
+    [self fetchAlgoBalances:addr];
   }]];
   [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
   [self presentViewController:a animated:YES completion:nil];

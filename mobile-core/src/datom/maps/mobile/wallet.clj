@@ -4,7 +4,9 @@
             [clojure.string :as str]
             [clojure.data.json :as json]))
 
-(def initial {:mode "guest" :address nil :method nil :profile {:name ""} :session nil :payment_intents []})
+(def atls-asset-id 3804567837)
+
+(def initial {:mode "guest" :address nil :method nil :profile {:name ""} :balances {:algo nil :atls nil :atls_asset_id atls-asset-id} :session nil :payment_intents []})
 
 (defn valid-address? [s]
   (and (string? s) (boolean (re-matches #"[A-Z2-7]{58}" (str/trim s)))))
@@ -25,6 +27,9 @@
               :method (or method "pera")
               :session {:connected true :connected_at (quot (System/currentTimeMillis) 1000)})
        (throw (ex-info "Invalid Algorand address (expected 58 base32 chars)" {:field "address"}))))))
+
+(defn set-balances [state algo atls]
+  (assoc state :balances {:algo algo :atls atls :atls_asset_id atls-asset-id}))
 
 (defn disconnect [_state]
   initial)

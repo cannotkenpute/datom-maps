@@ -74,6 +74,12 @@
                        (wallet/persist! storage-dir wallet/initial)
                        (assoc-in @state [:you_sheet :validation_errors] []))
 
+                   "wallet-balances"
+                   (let [w2 (wallet/set-balances @wallet (get event "algo") (get event "atls"))]
+                     (reset! wallet w2)
+                     (wallet/persist! storage-dir w2)
+                     @state)
+
                    "profile-update"
                    (try
                      (let [w2 (wallet/update-profile @wallet (or (get event "name") (get event "value")))]

@@ -199,10 +199,11 @@ function render(){
     sh.classList.add('open');
     const w = ys.wallet || {};
     const connected = w.mode === 'connected' && w.address;
+    const bals = w.balances || {};
     const errs = (ys.validation_errors || []).map(e => `<div style=\"color:#d93025;font-size:13px;margin-top:4px\">${e}</div>`).join('');
     document.getElementById('sTitle').textContent = 'You & Pera Wallet';
-    document.getElementById('sSub').textContent = connected ? `Connected: ${w.address.slice(0,8)}...${w.address.slice(-6)}` : 'Guest mode';
-    document.getElementById('sBody').innerHTML = `${errs}<div class=\"actions\">${connected ? `<button class=\"chip\" onclick=\"dispatch({type:'wallet-disconnect'})\">Disconnect Wallet</button>` : `<button class=\"chip\" onclick=\"connectAlgoPrompt()\">Connect Pera / Algorand Address</button>`}<button class=\"chip\" onclick=\"editNamePrompt()\">Edit Name</button><button class=\"chip\" onclick=\"dispatch({type:'export-user-data'})\">Export Datoms</button><button class=\"chip\" onclick=\"dispatch({type:'clear-user-data'})\">Clear Data</button></div><h3>Saved Places</h3>` + ((ys.saved_places||[]).map(p => `<div class=\"card\">${p.name}</div>`).join('') || '<div class=\"muted\">No saved places yet.</div>') + '<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
+    document.getElementById('sSub').textContent = connected ? `Connected: ${w.address.slice(0,8)}...${w.address.slice(-6)} · ${bals.atls ?? '—'} ATLS · ${bals.algo != null ? Number(bals.algo).toFixed(4) : '—'} ALGO` : 'Guest mode · Native token: ATLS (ASA 3804567837)';
+    document.getElementById('sBody').innerHTML = `${errs}<div class=\"actions\">${connected ? `<button class=\"chip\" onclick=\"refreshAtls('${w.address}')\">Refresh ATLS</button><button class=\"chip\" onclick=\"dispatch({type:'wallet-disconnect'})\">Disconnect Wallet</button>` : `<button class=\"chip\" onclick=\"connectAlgoPrompt()\">Connect Pera / Algorand Address</button>`}<button class=\"chip\" onclick=\"editNamePrompt()\">Edit Name</button><button class=\"chip\" onclick=\"dispatch({type:'export-user-data'})\">Export Datoms</button><button class=\"chip\" onclick=\"dispatch({type:'clear-user-data'})\">Clear Data</button></div><h3>Saved Places</h3>` + ((ys.saved_places||[]).map(p => `<div class=\"card\">${p.name}</div>`).join('') || '<div class=\"muted\">No saved places yet.</div>') + '<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
   } else if (cs.visible) {
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'Contribute';
@@ -212,9 +213,18 @@ function render(){
     sh.classList.remove('open');
   }
 }
+async function refreshAtls(addr){
+  try {
+    const r = await fetch('https://mainnet-api.algonode.cloud/v2/accounts/' + encodeURIComponent(addr));
+    const j = await r.json();
+    const algo = (j.amount || 0) / 1e6;
+    const asset = (j.assets || []).find(a => a['asset-id'] === 3804567837);
+    await dispatch({type:'wallet-balances', algo, atls: asset ? asset.amount : 0});
+  } catch(e) { logMsg('ATLS balance fetch error: ' + e.message); }
+}
 function connectAlgoPrompt(){
   const a = prompt('Paste 58-character Pera / Algorand address:');
-  if(a !== null) dispatch({type:'wallet-connect-address', address:a.trim(), method:'pera'});
+  if(a !== null){ const addr = a.trim(); dispatch({type:'wallet-connect-address', address:addr, method:'pera'}).then(() => refreshAtls(addr)); }
 }
 function editNamePrompt(){
   const n = prompt('Display name:');

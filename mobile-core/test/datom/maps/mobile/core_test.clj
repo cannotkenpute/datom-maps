@@ -82,11 +82,13 @@
 (deftest wallet-and-user-data-test
   (let [addr (apply str (repeat 58 "A"))
         w1 (wallet/connect wallet/initial addr "pera")
-        w2 (wallet/update-profile w1 "  Alice  ")
+        w2 (wallet/set-balances (wallet/update-profile w1 "  Alice  ") 2.5 420)
         djson (wallet/user-datoms-json w2 ["p1"] ["pho"] [{:place "p1" :rating 5}])]
     (is (= "connected" (:mode w1)))
     (is (= "pera" (:method w1)))
     (is (= "Alice" (get-in w2 [:profile :name])))
+    (is (= 3804567837 (get-in w2 [:balances :atls_asset_id])))
+    (is (= 420 (get-in w2 [:balances :atls])))
     (is (str/includes? djson "user:algo:"))
     (is (str/includes? djson addr))
     (is (thrown? Exception (wallet/connect wallet/initial "bad-addr" "pera")))))
