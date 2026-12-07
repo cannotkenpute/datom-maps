@@ -896,13 +896,23 @@ public final class MapsActivity extends Activity {
     }
 
     private void share(JSONObject place) {
-        // Canonical share URL matches the web: origin + '/maps/mobile/' + encoded id.
-        Uri url = Uri.parse(getString(R.string.maps_web_origin)).buildUpon()
-                .appendPath("maps").appendPath("mobile").appendPath(text(place, "id")).build();
-        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_SUBJECT, text(place, "name"))
-                .putExtra(Intent.EXTRA_TEXT, url.toString());
-        launch(Intent.createChooser(send, "Share place"));
+        // Route construction belongs to the on-device Jolt core; Java only adapts
+        // its canonical path into a platform share intent.
+        String id = text(place, "id");
+        CORE.execute(() -> {
+            try {
+                JSONObject state = readState("share", payload("id", id).toString());
+                String path = state.getString("share");
+                if (!path.startsWith("/maps/mobile/")) throw new JSONException("Invalid share path");
+                Uri url = Uri.parse(getString(R.string.maps_web_origin) + path);
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, text(place, "name"))
+                        .putExtra(Intent.EXTRA_TEXT, url.toString());
+                runOnUiThread(() -> { if (!destroyed) launch(Intent.createChooser(send, "Share place")); });
+            } catch (JSONException | RuntimeException | LinkageError e) {
+                runOnUiThread(() -> { if (!destroyed) announceError("Place link couldn’t be created"); });
+            }
+        });
     }
 
     private void launch(Intent intent) {
