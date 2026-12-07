@@ -63,9 +63,19 @@
         res (search/matching places [] {:query q :category cat})
         matched (cond-> (:places res) (:open_now s) (->> (filter open-now?)))
         selected (catalog/by-id places (:selected_place_id s))
-        markers (mapv (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")}) matched)
-        search-results (if (str/blank? q) [] (mapv (fn [p] {:id (get p "id") :name (get p "name") :category (or (get p "category_group") (get p "category") "") :address (or (get p "address") "") :lat (get p "lat") :lng (or (get p "lng") (get p "lon"))}) (take 25 matched)))
         center (or (get-in s [:map :center]) (catalog/center places))
+        near-markers (let [ms (if (> (count matched) 350)
+                                (take 350 (sort-by (fn [p]
+                                                     (let [la (double (or (get p "lat") 0))
+                                                           lo (double (or (get p "lng") (get p "lon") 0))
+                                                           dla (- la (double (:lat center)))
+                                                           dlo (- lo (double (:lng center)))]
+                                                       (+ (* dla dla) (* dlo dlo))))
+                                                   matched))
+                                matched)]
+                       (mapv (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")}) ms))
+        markers near-markers
+        search-results (if (str/blank? q) [] (mapv (fn [p] {:id (get p "id") :name (get p "name") :category (or (get p "category_group") (get p "category") "") :address (or (get p "address") "") :lat (get p "lat") :lng (or (get p "lng") (get p "lon"))}) (take 25 matched)))
         d (when (and selected (number? (get selected "lat")) (number? (or (get selected "lng") (get selected "lon")))) (distance-m center {:lat (get selected "lat") :lng (or (get selected "lng") (get selected "lon"))}))
         approved (if selected (contributions/read-for-place contributions (get selected "id")) [])
         ratings (keep :rating approved) n (count ratings)

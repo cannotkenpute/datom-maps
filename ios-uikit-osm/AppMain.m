@@ -459,8 +459,9 @@ DM_EXPORT void request_location(void){
     [self.catStack addArrangedSubview:b];
   }
   NSDictionary*map=m[@"map"]?:@{};
-  self.map.markers=[map[@"markers"] isKindOfClass:NSArray.class]?map[@"markers"]:@[];
   self.map.mapLayer=DMStr(map[@"layer"]);
+  NSArray *newMarkers = [map[@"markers"] isKindOfClass:NSArray.class]?map[@"markers"]:@[];
+  if(![self.map.markers isEqualToArray:newMarkers]) self.map.markers=newMarkers;
   NSDictionary*c=map[@"center"];
   if([c isKindOfClass:NSDictionary.class]&&self.map.zoomLevel==13)[self.map recenterOn:CLLocationCoordinate2DMake([c[@"lat"] doubleValue],[c[@"lng"] doubleValue])];
   NSDictionary*bar=m[@"bottom_bar"]?:@{};
