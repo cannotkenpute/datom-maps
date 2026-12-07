@@ -191,8 +191,8 @@ function render(){
   } else if (cs.visible) {
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'Contribute';
-    document.getElementById('sSub').textContent = 'Select a place on the map to submit a review or photo.';
-    document.getElementById('sBody').innerHTML = '';
+    document.getElementById('sSub').textContent = 'Download public data in a 50 mi or 100 mi radius directly to datom.maps on sol.';
+    document.getElementById('sBody').innerHTML = '<div class=\"actions\"><button class=\"chip\" onclick=\"contributeRadius(50)\">Contribute 50 mi</button><button class=\"chip\" onclick=\"contributeRadius(100)\">Contribute 100 mi</button></div><div id=\"radStatus\" class=\"muted\" style=\"margin-top:8px\"></div>';
   } else {
     sh.classList.remove('open');
   }
@@ -201,6 +201,19 @@ function pickSearch(id, lat, lng){
   document.getElementById('searchDrop').style.display = 'none';
   if(lat && lng) map.setView([lat, lng], 17);
   dispatch({type:'select-place', id});
+}
+async function contributeRadius(miles){
+  const c = map.getCenter();
+  const el = document.getElementById('radStatus');
+  if(el) el.textContent = `Requesting ${miles} mi contribution to sol...`;
+  logMsg(`contributeRadius ${miles}mi @ ${c.lat.toFixed(4)},${c.lng.toFixed(4)}`);
+  try {
+    const r = await fetch('https://68.183.229.229:8791/contribute/radius', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lat:c.lat, lon:c.lng, radius_miles:miles, contributor:'jolt-http-web'})});
+    const j = await r.json();
+    if(el) el.textContent = `Job ${j.job_id} (${j.status}): ${j.tiles_total} tiles total, ${j.tiles_already_in_datoms} already in datoms.`;
+  } catch(err) {
+    if(el) el.textContent = 'Error: ' + err.message;
+  }
 }
 document.getElementById('q').addEventListener('input', e => dispatch({type:'search', value:e.target.value}));
 document.getElementById('q').addEventListener('keydown', e => { if(e.key === 'Enter') dispatch({type:'search-submit', value:e.target.value}); });

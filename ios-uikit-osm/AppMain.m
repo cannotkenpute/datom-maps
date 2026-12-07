@@ -488,7 +488,11 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     [self.sheetStack addArrangedSubview:[self button:@"Close" action:@selector(closeSheet:)]];
   } else if(con){
     [self.sheetStack addArrangedSubview:[self label:@"Contribute" size:24 weight:UIFontWeightBold]];
-    [self.sheetStack addArrangedSubview:[self label:@"Rate this place, write a review, or add a photo." size:16 weight:UIFontWeightRegular]];
+    [self.sheetStack addArrangedSubview:[self label:@"Rate a place or contribute public map data (50 mi / 100 mi radius) to datom.maps on sol." size:15 weight:UIFontWeightRegular]];
+    UIStackView *rad=[UIStackView new];rad.distribution=UIStackViewDistributionFillEqually;rad.spacing=8;
+    [rad addArrangedSubview:[self button:@"Contribute 50 mi" action:@selector(contributeRadius:)]];
+    [rad addArrangedSubview:[self button:@"Contribute 100 mi" action:@selector(contributeRadius:)]];
+    [self.sheetStack addArrangedSubview:rad];
     for(NSString*t in @[@"Rate",@"Write review",@"Add photo",@"Submit",@"Close"])[self.sheetStack addArrangedSubview:[self button:t action:@selector(contributeAction:)]];
   }
 }
@@ -508,6 +512,34 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   else if([t isEqual:@"Save"]||[t isEqual:@"Saved"]){
     DMEvent(@"toggle-save",@{@"id":self.selectedID?:@""});
   }
+}
+- (void)contributeRadius:(UIButton*)b{
+  NSInteger miles = [(b.currentTitle ?: @"") containsString:@"100"] ? 100 : 50;
+  CLLocationCoordinate2D c = self.map.centerCoordinate;
+  NSDictionary *payload = @{@"lat": @(c.latitude), @"lon": @(c.longitude), @"radius_miles": @(miles), @"contributor": @"ios-uikit-osm"};
+  NSData *body = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+  NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://68.183.229.229:8791/contribute/radius"]];
+  req.HTTPMethod = @"POST";
+  [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+  req.HTTPBody = body;
+  DMLog(@"contributeRadius %ld mi at %.4f,%.4f", (long)miles, c.latitude, c.longitude);
+  [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *d, NSURLResponse *r, NSError *e) {
+    NSString *msg = e ? e.localizedDescription : @"";
+    if (!e && d.length) {
+      NSDictionary *res = [NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+      if ([res isKindOfClass:NSDictionary.class]) {
+        msg = [NSString stringWithFormat:@"Job %@ (%@)\nTiles: %@ total, %@ already in datoms, %@ queued",
+               res[@"job_id"], res[@"status"], res[@"tiles_total"], res[@"tiles_already_in_datoms"],
+               @([res[@"tiles_total"] integerValue] - [res[@"tiles_already_in_datoms"] integerValue])];
+      }
+    }
+    DMLog(@"contributeRadius response: %@", msg);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Global Datom Contribution" message:msg preferredStyle:UIAlertControllerStyleAlert];
+      [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+      [self presentViewController:a animated:YES completion:nil];
+    });
+  }] resume];
 }
 - (void)contributeAction:(UIButton*)b{NSString*t=b.currentTitle;if([t isEqual:@"Close"]){[self closeSheet:nil];return;}if([t isEqual:@"Add photo"]){DMEvent(@"pick-photo",@{});return;}UIAlertController*a=[UIAlertController alertControllerWithTitle:t message:nil preferredStyle:UIAlertControllerStyleAlert];[a addTextFieldWithConfigurationHandler:^(UITextField*f){f.placeholder=[t isEqual:@"Rate"]?@"Rating 1–5 stars":@"Your review";f.keyboardType=[t isEqual:@"Rate"]?UIKeyboardTypeNumberPad:UIKeyboardTypeDefault;}];[a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){NSString*v=a.textFields.firstObject.text?:@"";if([t isEqual:@"Rate"])DMEvent(@"rating",@{@"value":@([v integerValue])});else{DMEvent(@"review",@{@"value":v});if([t isEqual:@"Submit"])DMEvent(@"submit-contribution",@{});}}]];[a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];}
 - (void)picker:(PHPickerViewController*)p didFinishPicking:(NSArray<PHPickerResult*>*)results{[p dismissViewControllerAnimated:YES completion:nil];if(!results.count)return;[results.firstObject.itemProvider loadObjectOfClass:UIImage.class completionHandler:^(UIImage*i,NSError*e){if(!i||e)return;NSData*d=UIImageJPEGRepresentation(i,.8);if(d.length<900000)DMEvent(@"photo",@{@"value":[@"data:image/jpeg;base64," stringByAppendingString:[d base64EncodedStringWithOptions:0]]});}];}

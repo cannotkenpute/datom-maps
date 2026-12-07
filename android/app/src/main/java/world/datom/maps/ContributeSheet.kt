@@ -20,6 +20,29 @@ class ContributeSheet(private val context: Context, private val send: (JSONObjec
         }) }
         body.addView(note)
         body.addView(Button(context).apply { text = "Add a photo"; setOnClickListener { send(JSONObject().put("type", "pick-photo")) } })
+        val center = model.optJSONObject("map")?.optJSONObject("center")
+        val lat = center?.optDouble("lat", 39.9552) ?: 39.9552
+        val lng = center?.optDouble("lng", -75.1560) ?: -75.1560
+        for (miles in listOf(50, 100)) {
+            body.addView(Button(context).apply {
+                text = "Contribute $miles mi area to datom.maps"
+                setOnClickListener {
+                    Thread {
+                        try {
+                            val conn = java.net.URL("https://68.183.229.229:8791/contribute/radius").openConnection() as java.net.HttpURLConnection
+                            conn.requestMethod = "POST"
+                            conn.doOutput = true
+                            conn.setRequestProperty("Content-Type", "application/json")
+                            conn.outputStream.use { it.write(JSONObject().put("lat", lat).put("lon", lng).put("radius_miles", miles).put("contributor", "android").toString().toByteArray()) }
+                            val resp = conn.inputStream.bufferedReader().readText()
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(context, "Datoms job queued ($miles mi): $resp", Toast.LENGTH_LONG).show() }
+                        } catch (e: Exception) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
+                        }
+                    }.start()
+                }
+            })
+        }
         BottomSheetDialog(context).apply { setContentView(body); setOnDismissListener { dismissed() }; show() }
     }
 }
