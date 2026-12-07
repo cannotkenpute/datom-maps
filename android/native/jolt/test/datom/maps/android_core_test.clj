@@ -68,6 +68,19 @@
     (is (= "contribute" (:tab (event "nav" {:tab "contribute"}))))
     (is (= "explore" (:tab (event "nav" {:tab "explore"}))))))
 
+(deftest status-round-trips-through-selection
+  ;; The web place sheet shows an "Open" badge when status === 'open'; the core
+  ;; must surface the catalog status so the Android renderer can draw it.
+  (is (= 0 (core/start places-path search-path)))
+  (let [open-id "place:overture:336aa7a0-df86-44d8-bd8b-fcd9f92788bb"
+        open-sel (event "select" {:id open-id})
+        ref-sel (event "select" {:id sang-kee})]
+    (is (= "open" (get-in open-sel [:selected :status])))
+    (is (= nil (get-in ref-sel [:selected :status])))
+    (is (= "permanently_closed"
+           (get-in (event "select" {:id "place:overture:cea4bbfb-28f6-4473-82d5-b4d32e467b79"})
+                   [:selected :status])))))
+
 (deftest share-event-returns-canonical-path
   (is (= 0 (core/start places-path search-path)))
   (let [good (event "select" {:id sang-kee})]

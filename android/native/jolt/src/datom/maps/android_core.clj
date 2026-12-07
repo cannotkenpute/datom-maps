@@ -64,7 +64,8 @@
                  (vector? rows) (= (count places) (count rows)))
     (throw (ex-info "Invalid catalog" {})))
   (let [places (mapv #(merge {"address" nil "phone" nil "website" nil "opening_hours" nil
-                              "category_group" nil "category" nil "origin" (get % "source")}
+                              "category_group" nil "category" nil "status" nil
+                              "origin" (get % "source")}
                              %) places)
         by-id (into {} (map (juxt #(get % "id") identity)) places)
         groups (into #{} (keep #(not-empty (get % "category_group"))) places)]
