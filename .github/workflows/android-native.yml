@@ -1,7 +1,7 @@
 name: Build native Jolt Android APK
 on:
   push:
-    branches: [android-native-ci]
+    branches: [android-native-ci, overnight/datom-maps-20261203]
     paths: ['android/**', 'ios/resources/**', 'ios/src/datom/maps/query.clj', '.github/workflows/android-native.yml']
   workflow_dispatch:
 permissions:
