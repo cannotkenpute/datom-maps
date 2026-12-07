@@ -148,7 +148,11 @@
     (is (= 64 (:tile-cache-disk-mb config)))
     ;; The retry policy is the shared Jolt one (transient-only, bounded backoff).
     (is (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 503 false)))
+    (is (= {:retry? true :delay-ms 500} (basemap/tile-retry-policy config 2 429 false)))
+    (is (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 nil true)))
     (is (nil? (basemap/tile-retry-policy config 1 404 false)))
+    (is (nil? (basemap/tile-retry-policy config 1 400 false)))
+    (is (nil? (basemap/tile-retry-policy config 3 503 false)))
     ;; read-only: config does not mutate state.
     (is (= ["explore" "" ""] [(:tab state) (:query state) (:category state)]))
     (is (= (dissoc (event "start" {}) :config)
