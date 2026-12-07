@@ -24,7 +24,7 @@ xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisib
 xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default -O2 -I"$project/../mobile-core/include" -c "$project/OSMMapView.m" -o "$work/OSMMapView.o"
 cd "$project"
 JOLT_TARGET_CC='xcrun --sdk iphoneos clang' JOLT_TARGET_ARCH_FLAG="-target $triple -isysroot '$sdk'" \
-JOLT_TARGET_LINK_LIBS="'$work/AppMain.o' '$work/OSMMapView.o' -L'$pack/lib' $(tr '\r\n' '  ' < "$pack/link-libs") -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework CoreGraphics -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -lobjc" \
+JOLT_TARGET_LINK_LIBS="'$work/AppMain.o' '$work/OSMMapView.o' -L'$pack/lib' $(tr '\r\n' '  ' < "$pack/link-libs") -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework CoreGraphics -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -framework AuthenticationServices -lobjc" \
  "$jolt" build -m datom.maps.ios-uikit-osm -o "$stage/DatomMaps" --boot small --opt --target tpb64l --target-pack "$pack"
 sh "$project/ipa.sh" --check "$stage"
 if [ -e "$app" ] || [ -L "$app" ]; then [ -d "$app" ] && [ ! -L "$app" ] || die "refusing to replace $app"; rm -rf "$app"; fi

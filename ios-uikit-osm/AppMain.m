@@ -3,6 +3,7 @@
 #import <PhotosUI/PhotosUI.h>
 #import <ImageIO/ImageIO.h>
 #import <Security/Security.h>
+#import <AuthenticationServices/AuthenticationServices.h>
 #import <math.h>
 #import <string.h>
 #include <datom_mobile.h>
@@ -75,8 +76,8 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @interface DMAppDelegate:UIResponder<UIApplicationDelegate>
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
-@interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;
+@interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate,ASWebAuthenticationPresentationContextProviding>
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 @end
@@ -129,7 +130,10 @@ DM_EXPORT void request_location(void){
   [self.view addSubview:self.map];
   self.map.selectionHandler=^(NSString*i){DMEvent(@"select-place",@{@"id":i});};
   __weak typeof(self) weakSelf = self;
-  self.map.cameraHandler=^(CLLocationCoordinate2D c, NSInteger z){DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(z)});[weakSelf queryGlobal:@""];};
+  self.map.cameraHandler=^(CLLocationCoordinate2D c, NSInteger z){
+    [NSObject cancelPreviousPerformRequestsWithTarget:weakSelf selector:@selector(syncCameraNow) object:nil];
+    [weakSelf performSelector:@selector(syncCameraNow) withObject:nil afterDelay:0.45];
+  };
 
   self.search=[UISearchBar new];
   self.search.searchBarStyle=UISearchBarStyleMinimal;
@@ -250,8 +254,18 @@ DM_EXPORT void request_location(void){
   [zIn setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
   [zOut setImage:[UIImage systemImageNamed:@"minus"] forState:UIControlStateNormal];
   [zLoc setImage:[UIImage systemImageNamed:@"location"] forState:UIControlStateNormal];
+  for(UIButton *zb in @[zIn,zOut,zLoc]){
+    zb.backgroundColor=UIColor.systemBackgroundColor;
+    zb.tintColor=UIColor.labelColor;
+    zb.layer.cornerRadius=23;
+    zb.layer.shadowOpacity=.16;
+    zb.layer.shadowRadius=6;
+    zb.layer.shadowOffset=CGSizeMake(0,2);
+    [zb.widthAnchor constraintEqualToConstant:46].active=YES;
+    [zb.heightAnchor constraintEqualToConstant:46].active=YES;
+  }
   UIStackView*zoom=[[UIStackView alloc]initWithArrangedSubviews:@[zIn,zOut,zLoc]];
-  zoom.axis=UILayoutConstraintAxisVertical;zoom.spacing=7;zoom.translatesAutoresizingMaskIntoConstraints=NO;
+  zoom.axis=UILayoutConstraintAxisVertical;zoom.spacing=8;zoom.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:zoom];
   UILayoutGuide*safe=self.view.safeAreaLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
@@ -575,7 +589,34 @@ DM_EXPORT void request_location(void){
     DMEvent(@"toggle-save",@{@"id":self.selectedID?:@""});
   }
 }
-- (void)walletConnectPera:(id)x{DMEvent(@"wallet-connect-pera",@{});}
+- (void)syncCameraNow{
+  CLLocationCoordinate2D c=self.map.centerCoordinate;
+  DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});
+  [self queryGlobal:@""];
+}
+- (ASPresentationAnchor)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession *)session{return self.view.window;}
+- (void)walletConnectPera:(id)x{
+  NSURL *authURL=[NSURL URLWithString:@"https://68.183.229.229:8791/auth/pera?callback=datom-maps%3A%2F%2Fpera-callback"];
+  DMLog(@"starting ASWebAuthenticationSession for Pera Wallet");
+  __weak typeof(self) weakSelf = self;
+  self.authSession=[[ASWebAuthenticationSession alloc] initWithURL:authURL callbackURLScheme:@"datom-maps" completionHandler:^(NSURL *callbackURL, NSError *error) {
+    if(error){ DMLog(@"Pera auth error: %@", error.localizedDescription); return; }
+    if(!callbackURL) return;
+    NSURLComponents *c=[NSURLComponents componentsWithURL:callbackURL resolvingAgainstBaseURL:NO];
+    NSString *addr=nil;
+    for(NSURLQueryItem *qi in c.queryItems){ if([qi.name isEqual:@"address"]&&qi.value.length) addr=qi.value; }
+    DMLog(@"Pera auth callback addr=%@", addr);
+    if(addr.length){
+      dispatch_async(dispatch_get_main_queue(),^{
+        __strong typeof(weakSelf) s=weakSelf;
+        if(s) DMEvent(@"wallet-connect-address",@{@"address":addr,@"method":@"pera"});
+      });
+    }
+  }];
+  self.authSession.presentationContextProvider=self;
+  self.authSession.prefersEphemeralWebBrowserSession=NO;
+  [self.authSession start];
+}
 - (void)walletDisconnect:(id)x{DMEvent(@"wallet-disconnect",@{});}
 - (void)exportUserDatoms:(id)x{DMEvent(@"export-user-data",@{});}
 - (void)walletEnterAddress:(id)x{

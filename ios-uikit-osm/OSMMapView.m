@@ -22,6 +22,7 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 @property(nonatomic,strong) NSMutableDictionary<NSString *, UIButton *> *pins;
 @property(nonatomic,strong) UILabel *attribution;
 @property(nonatomic) CGPoint panOrigin;
+@property(nonatomic) CGSize lastLayoutSize;
 @property(nonatomic, copy) NSString *activeTileLayer;
 @end
 
@@ -65,7 +66,14 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     }
     return self;
 }
-- (void)layoutSubviews { [super layoutSubviews]; if (CGAffineTransformIsIdentity(self.canvas.transform)) { self.canvas.frame=self.bounds; [self redraw]; } }
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (CGAffineTransformIsIdentity(self.canvas.transform) && !CGSizeEqualToSize(self.bounds.size, self.lastLayoutSize)) {
+        self.lastLayoutSize = self.bounds.size;
+        self.canvas.frame = self.bounds;
+        [self redraw];
+    }
+}
 - (void)setMarkers:(NSArray<NSDictionary *> *)markers { _markers=[markers copy] ?: @[]; [self redraw]; }
 - (void)setMapLayer:(NSString *)mapLayer { NSString *next=[@[@"standard",@"humanitarian",@"cycle"] containsObject:mapLayer] ? [mapLayer copy] : @"standard"; if([_mapLayer isEqualToString:next]) return; _mapLayer=next; [self.tiles removeAllObjects]; [self redraw]; }
 - (void)recenterOn:(CLLocationCoordinate2D)c { self.centerCoordinate=c; [self redraw]; }
