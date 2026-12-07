@@ -303,7 +303,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   CLLocationCoordinate2D c=self.map.centerCoordinate; double span=fmax(0.01,180.0/pow(2.0,MAX(1,self.map.zoomLevel-1)));
   NSString *bbox=[NSString stringWithFormat:@"%.6f,%.6f,%.6f,%.6f",c.latitude-span,c.longitude-span,c.latitude+span,c.longitude+span];
   NSURLComponents *parts=[NSURLComponents componentsWithString:@"https://68.183.229.229:8791/datoms/query"]; NSMutableArray *items=[NSMutableArray arrayWithObject:[NSURLQueryItem queryItemWithName:@"bbox" value:bbox]]; if(q.length)[items addObject:[NSURLQueryItem queryItemWithName:@"q" value:q]]; parts.queryItems=items;
-  [[[NSURLSession.sharedSession dataTaskWithURL:parts.URL completionHandler:^(NSData*d,NSURLResponse*r,NSError*e){if(e||!d)return; id obj=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]; NSArray *places=[obj isKindOfClass:NSArray.class]?obj:([obj isKindOfClass:NSDictionary.class]?obj[@"places"]?:obj[@"results"]:nil); if([places isKindOfClass:NSArray.class]&&places.count)DMEvent(@"sync-places",@{@"places":places});}] resume];
+  [[[NSURLSession.sharedSession dataTaskWithURL:parts.URL completionHandler:^(NSData*d,NSURLResponse*r,NSError*e){if(e||!d)return; id obj=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]; NSArray *places=[obj isKindOfClass:NSArray.class]?obj:([obj isKindOfClass:NSDictionary.class]?obj[@"places"]?:obj[@"results"]:nil); if([places isKindOfClass:NSArray.class]&&places.count) dispatch_async(dispatch_get_main_queue(),^{ DMEvent(@"sync-places",@{@"places":places}); });}] resume];
 }
 - (void)runSearchQuery:(NSString*)q{DMEvent(@"search",@{@"value":q?:@""});[self queryGlobal:q?:@""];}
 - (void)searchBar:(UISearchBar*)s textDidChange:(NSString*)q{
@@ -392,7 +392,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (void)zoomIn:(id)x{[self.map zoomBy:1];}
 - (void)zoomOut:(id)x{[self.map zoomBy:-1];}
 - (void)recenter:(id)x{DMEvent(@"request-location",@{});}
-- (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{if(a.count){[self.map recenterOn:a.lastObject.coordinate];CLLocationCoordinate2D c=a.lastObject.coordinate;DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});}}
+- (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{if(a.count){[self.map recenterOn:a.lastObject.coordinate];CLLocationCoordinate2D c=a.lastObject.coordinate;DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});[self queryGlobal:@""];}}
 - (void)dragSheet:(UIPanGestureRecognizer*)p{if(p.state!=UIGestureRecognizerStateEnded)return;CGFloat dy=[p translationInView:self.view].y;if(dy>100){if(self.expanded)DMEvent(@"detent",@{@"value":@"compact"});else DMEvent(@"dismiss-place",@{});}else if(dy < -35)DMEvent(@"detent",@{@"value":@"expanded"});}
 - (void)render:(NSDictionary*)m{
   if(![m isKindOfClass:NSDictionary.class])return;
