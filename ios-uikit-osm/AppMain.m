@@ -198,8 +198,12 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     [grab.centerXAnchor constraintEqualToAnchor:self.sheet.centerXAnchor],
     [grab.widthAnchor constraintEqualToConstant:38],
     [grab.heightAnchor constraintEqualToConstant:5],
+    [self.sheet.heightAnchor constraintGreaterThanOrEqualToConstant:300],
     [self.sheet.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.65]
   ]];
+  NSLayoutConstraint *scH = [scroll.heightAnchor constraintEqualToAnchor:self.sheetStack.heightAnchor];
+  scH.priority = UILayoutPriorityDefaultLow;
+  scH.active = YES;
   UIPanGestureRecognizer*pan=[[UIPanGestureRecognizer alloc]initWithTarget:self action:@selector(dragSheet:)];
   [self.sheet addGestureRecognizer:pan];
 
@@ -264,9 +268,52 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (void)tab:(UIButton*)b{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@[@"explore",@"you",@"contribute"][b.tag]});}
 - (void)profile:(id)x{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@"you"});}
 - (void)openSettings:(id)x{
-  self.localSettingsOpen=YES;
-  [self render:self.model ?: @{}];
-  if(DMDispatchFn) DMEvent(@"settings",@{@"value":@"open"});
+  DMLog(@"openSettings tapped");
+  UIViewController *vc = [UIViewController new];
+  vc.view.backgroundColor = UIColor.systemBackgroundColor;
+  UILabel *title = [self label:@"Settings" size:26 weight:UIFontWeightBold];
+  title.translatesAutoresizingMaskIntoConstraints = NO;
+  UIButton *copyBtn = [self button:@"Copy Debug Logs" action:@selector(copyDebugLogs:)];
+  copyBtn.translatesAutoresizingMaskIntoConstraints = NO;
+  copyBtn.backgroundColor = UIColor.systemBlueColor;
+  [copyBtn setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+  self.logCopyStatus = [self label:@"" size:13 weight:UIFontWeightMedium];
+  self.logCopyStatus.textColor = UIColor.systemGreenColor;
+  self.logCopyStatus.translatesAutoresizingMaskIntoConstraints = NO;
+  UITextView *tv = [UITextView new];
+  tv.editable = NO;
+  tv.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
+  tv.backgroundColor = UIColor.secondarySystemBackgroundColor;
+  tv.layer.cornerRadius = 10;
+  tv.text = DMGetDebugLogs();
+  tv.translatesAutoresizingMaskIntoConstraints = NO;
+  UIButton *doneBtn = [self button:@"Close" action:@selector(dismissSettingsModal:)];
+  doneBtn.translatesAutoresizingMaskIntoConstraints = NO;
+  for (UIView *v in @[title, copyBtn, self.logCopyStatus, tv, doneBtn]) [vc.view addSubview:v];
+  UILayoutGuide *g = vc.view.safeAreaLayoutGuide;
+  [NSLayoutConstraint activateConstraints:@[
+    [title.topAnchor constraintEqualToAnchor:g.topAnchor constant:20],
+    [title.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
+    [doneBtn.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
+    [doneBtn.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
+    [doneBtn.widthAnchor constraintEqualToConstant:80],
+    [doneBtn.heightAnchor constraintEqualToConstant:36],
+    [copyBtn.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:16],
+    [copyBtn.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
+    [copyBtn.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
+    [copyBtn.heightAnchor constraintEqualToConstant:44],
+    [self.logCopyStatus.topAnchor constraintEqualToAnchor:copyBtn.bottomAnchor constant:8],
+    [self.logCopyStatus.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
+    [self.logCopyStatus.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
+    [tv.topAnchor constraintEqualToAnchor:self.logCopyStatus.bottomAnchor constant:10],
+    [tv.leadingAnchor constraintEqualToAnchor:g.leadingAnchor constant:20],
+    [tv.trailingAnchor constraintEqualToAnchor:g.trailingAnchor constant:-20],
+    [tv.bottomAnchor constraintEqualToAnchor:g.bottomAnchor constant:-20]
+  ]];
+  [self presentViewController:vc animated:YES completion:nil];
+}
+- (void)dismissSettingsModal:(id)x{
+  [self dismissViewControllerAnimated:YES completion:nil];
 }
 - (void)copyDebugLogs:(id)x{
   NSString *logs = DMGetDebugLogs();

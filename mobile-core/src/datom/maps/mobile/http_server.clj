@@ -52,6 +52,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
         <input id=\"q\" type=\"search\" placeholder=\"Search name, brand, category, address…\">
         <button id=\"viewBtn\" class=\"chip\" style=\"padding:4px 10px;font-size:12px\">List</button>
       </div>
+      <button id=\"settingsBtn\" class=\"profile-btn\" style=\"background:#f1f3f4;color:#202124\" title=\"Settings\">&#9881;</button>
       <button id=\"profileBtn\" class=\"profile-btn\" title=\"You\">U</button>
     </div>
     <div id=\"pills\" class=\"pills\"></div>
@@ -78,16 +79,46 @@ const map = L.map('map', {zoomControl:true}).setView([39.9552, -75.1560], 15);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'&copy; OpenStreetMap'}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 let vm = null;
+const debugLogs = [];
+function logMsg(msg){
+  const line = `[${new Date().toISOString().slice(11,23)}] ${msg}`;
+  debugLogs.push(line);
+  if(debugLogs.length > 300) debugLogs.shift();
+}
+logMsg('boot: datom.maps jolt-http UI loaded');
 
 async function dispatch(ev){
+  logMsg('dispatch -> ' + JSON.stringify(ev));
   const r = await fetch('/dispatch', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(ev)});
   vm = await r.json();
+  logMsg('dispatch <- HTTP ' + r.status + ' markers=' + ((vm.map && vm.map.markers && vm.map.markers.length) || 0));
   render();
 }
 async function boot(){
+  logMsg('fetch /view-model');
   const r = await fetch('/view-model');
   vm = await r.json();
+  logMsg('boot <- markers=' + ((vm.map && vm.map.markers && vm.map.markers.length) || 0));
   render();
+}
+function copyLogs(){
+  const text = debugLogs.join('\\n');
+  const done = () => {
+    const el = document.getElementById('copyStatus');
+    if(el) el.textContent = `Copied ${text.length} chars to clipboard.`;
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else { fallbackCopy(text, done); }
+}
+function fallbackCopy(text, done){
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (_) {}
+  ta.remove();
+  done();
 }
 function render(){
   if(!vm) return;
@@ -121,8 +152,15 @@ function render(){
   const sh = document.getElementById('sheet');
   const ps = vm.place_sheet || {};
   const ys = vm.you_sheet || {};
+  const ss = vm.settings_sheet || {};
   const cs = vm.contribute_sheet || {};
-  if(ps.visible && ps.place){
+  if(ss.visible){
+    sh.classList.add('open');
+    document.getElementById('sTitle').textContent = 'Settings';
+    document.getElementById('sSub').textContent = 'Debug logs';
+    const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    document.getElementById('sBody').innerHTML = `<div class=\"actions\"><button class=\"chip\" style=\"background:#0b57d0;color:#fff;border-color:transparent\" onclick=\"copyLogs()\">Copy Debug Logs</button></div><div id=\"copyStatus\" class=\"muted\" style=\"color:#188038;margin-top:6px\"></div><pre style=\"margin-top:10px;padding:10px;background:#f1f3f4;border-radius:10px;font:11px/1.4 ui-monospace,monospace;max-height:220px;overflow:auto;white-space:pre-wrap\">${esc(debugLogs.join('\\n'))}</pre>`;
+  } else if(ps.visible && ps.place){
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = ps.place.name || '';
     document.getElementById('sSub').textContent = [ps.place.category_group || ps.place.category, ps.place.address].filter(Boolean).join(' · ');
@@ -131,7 +169,7 @@ function render(){
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'You & Wallet';
     document.getElementById('sSub').textContent = 'Powered by shared mobile-core Jolt state';
-    document.getElementById('sBody').innerHTML = '<div class=\"muted\">Guest mode active.</div>';
+    document.getElementById('sBody').innerHTML = '<div class=\"muted\">Guest mode active.</div><div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
   } else if (cs.visible) {
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'Contribute';
@@ -143,8 +181,9 @@ function render(){
 }
 document.getElementById('q').addEventListener('input', e => dispatch({type:'search', value:e.target.value}));
 document.getElementById('viewBtn').onclick = () => dispatch({type:'view-mode', value: vm && vm.top_bar && vm.top_bar.view_mode === 'list' ? 'map' : 'list'});
+document.getElementById('settingsBtn').onclick = () => dispatch({type:'settings', value:'open'});
 document.getElementById('profileBtn').onclick = () => dispatch({type:'tab', value:'you'});
-document.getElementById('sClose').onclick = () => dispatch(vm && vm.bottom_bar && vm.bottom_bar.active_tab !== 'explore' ? {type:'tab', value:'explore'} : {type:'dismiss-place'});
+document.getElementById('sClose').onclick = () => dispatch(vm && vm.settings_sheet && vm.settings_sheet.visible ? {type:'settings', value:'close'} : (vm && vm.bottom_bar && vm.bottom_bar.active_tab !== 'explore' ? {type:'tab', value:'explore'} : {type:'dismiss-place'}));
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => dispatch({type:'tab', value:b.dataset.tab}));
 boot();
 </script>
