@@ -76,7 +76,7 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
 @interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*copyStatus;
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 @end
@@ -274,7 +274,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   NSString *logs = DMGetDebugLogs();
   UIPasteboard.generalPasteboard.string = logs;
   DMLog(@"copied %lu chars of debug logs to clipboard", (unsigned long)logs.length);
-  if(self.copyStatus) self.copyStatus.text = [NSString stringWithFormat:@"Copied %lu chars to clipboard.", (unsigned long)logs.length];
+  if(self.logCopyStatus) self.logCopyStatus.text = [NSString stringWithFormat:@"Copied %lu chars to clipboard.", (unsigned long)logs.length];
 }
 - (void)zoomIn:(id)x{[self.map zoomBy:1];}
 - (void)zoomOut:(id)x{[self.map zoomBy:-1];}
@@ -317,9 +317,9 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   if(set){
     [self.sheetStack addArrangedSubview:[self label:@"Settings" size:24 weight:UIFontWeightBold]];
     [self.sheetStack addArrangedSubview:[self button:@"Copy Debug Logs" action:@selector(copyDebugLogs:)]];
-    self.copyStatus=[self label:@"" size:13 weight:UIFontWeightMedium];
-    self.copyStatus.textColor=UIColor.systemGreenColor;
-    [self.sheetStack addArrangedSubview:self.copyStatus];
+    self.logCopyStatus=[self label:@"" size:13 weight:UIFontWeightMedium];
+    self.logCopyStatus.textColor=UIColor.systemGreenColor;
+    [self.sheetStack addArrangedSubview:self.logCopyStatus];
     UITextView *tv = [UITextView new];
     tv.editable = NO;
     tv.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
