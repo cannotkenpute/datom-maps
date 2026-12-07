@@ -126,7 +126,10 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   self.search.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:self.search];
 
-  UIButton*settingsBtn=[self button:@"⚙" action:@selector(openSettings:)];
+  UIButton*settingsBtn=[self button:@"" action:@selector(openSettings:)];
+  [settingsBtn setImage:[UIImage systemImageNamed:@"gearshape"] forState:UIControlStateNormal];
+  settingsBtn.tintColor=UIColor.labelColor;
+  settingsBtn.layer.cornerRadius=22;
   settingsBtn.translatesAutoresizingMaskIntoConstraints=NO;
   settingsBtn.accessibilityLabel=@"Settings";
   [self.view addSubview:settingsBtn];
@@ -174,8 +177,9 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   tabs.distribution=UIStackViewDistributionFillEqually;
   tabs.translatesAutoresizingMaskIntoConstraints=NO;
   [self.tabBar addSubview:tabs];
-  NSArray*titles=@[@"⌖  Explore",@"◉  You",@"＋  Contribute"];
-  for(int i=0;i<3;i++){UIButton*b=[self button:titles[i] action:@selector(tab:)];b.tag=i;[tabs addArrangedSubview:b];}
+  NSArray*titles=@[@"Explore",@"You",@"Contribute"];
+  NSArray*icons=@[@"map",@"person.circle",@"plus.circle"];
+  for(int i=0;i<3;i++){UIButton*b=[self button:titles[i] action:@selector(tab:)];[b setImage:[UIImage systemImageNamed:icons[i]] forState:UIControlStateNormal];b.tag=i;[tabs addArrangedSubview:b];}
 
   self.sheet=[UIView new];
   self.sheet.translatesAutoresizingMaskIntoConstraints=NO;
@@ -227,7 +231,11 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   UIPanGestureRecognizer*pan=[[UIPanGestureRecognizer alloc]initWithTarget:self action:@selector(dragSheet:)];
   [self.sheet addGestureRecognizer:pan];
 
-  UIStackView*zoom=[[UIStackView alloc]initWithArrangedSubviews:@[[self button:@"＋" action:@selector(zoomIn:)],[self button:@"−" action:@selector(zoomOut:)],[self button:@"◎" action:@selector(recenter:)]]];
+  UIButton *zIn=[self button:@"" action:@selector(zoomIn:)], *zOut=[self button:@"" action:@selector(zoomOut:)], *zLoc=[self button:@"" action:@selector(recenter:)];
+  [zIn setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
+  [zOut setImage:[UIImage systemImageNamed:@"minus"] forState:UIControlStateNormal];
+  [zLoc setImage:[UIImage systemImageNamed:@"location"] forState:UIControlStateNormal];
+  UIStackView*zoom=[[UIStackView alloc]initWithArrangedSubviews:@[zIn,zOut,zLoc]];
   zoom.axis=UILayoutConstraintAxisVertical;zoom.spacing=7;zoom.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:zoom];
   UILayoutGuide*safe=self.view.safeAreaLayoutGuide;

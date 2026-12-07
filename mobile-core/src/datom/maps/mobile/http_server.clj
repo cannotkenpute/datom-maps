@@ -20,7 +20,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
 .search-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0}
 .search-pill{flex:1;min-width:0;height:46px;border-radius:24px;background:#fff;box-shadow:0 2px 8px rgba(32,33,36,.22);display:flex;align-items:center;padding:0 14px;gap:8px}
 .search-pill input{flex:1;min-width:0;border:0;outline:0;font:15px inherit;background:transparent}
-.profile-btn{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#d3e3fd;color:#0b57d0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(32,33,36,.22)}
+.profile-btn{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#d3e3fd;color:#0b57d0;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(32,33,36,.22);display:grid;place-items:center;padding:0}
+.profile-btn svg,.nav svg,.search-pill svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .pills{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
 .pills::-webkit-scrollbar{display:none}
 .pill{flex:none;height:36px;padding:0 14px;border-radius:18px;border:1px solid #dadce0;background:#fff;color:#202124;font:500 13px inherit;cursor:pointer;white-space:nowrap;box-shadow:0 1px 4px rgba(32,33,36,.12)}
@@ -48,18 +49,18 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
   <div class=\"top\">
     <div class=\"search-row\">
       <div class=\"search-pill\">
-        <span>&#128269;</span>
-        <input id=\"q\" type=\"search\" placeholder=\"Search name, brand, category, address…\">
+        <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"M21 21l-4.35-4.35\"/></svg>
+        <input id=\"q\" type=\"search\" placeholder=\"Search places worldwide…\">
         <button id=\"viewBtn\" class=\"chip\" style=\"padding:4px 10px;font-size:12px\">List</button>
       </div>
-      <button id=\"settingsBtn\" class=\"profile-btn\" style=\"background:#f1f3f4;color:#202124\" title=\"Settings\">&#9881;</button>
-      <button id=\"profileBtn\" class=\"profile-btn\" title=\"You\">U</button>
+      <button id=\"settingsBtn\" class=\"profile-btn\" style=\"background:#fff;color:#3c4043\" title=\"Settings\" aria-label=\"Settings\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z\"/></svg></button>
+      <button id=\"profileBtn\" class=\"profile-btn\" title=\"You\" aria-label=\"You\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 20a8 8 0 0 1 16 0\"/></svg></button>
     </div>
     <div id=\"mapControls\" class=\"pills\"></div>
     <div id=\"pills\" class=\"pills\"></div>
   </div>
   <div id=\"map\"></div>
-  <button id=\"locBtn\" class=\"profile-btn\" style=\"position:absolute;right:12px;bottom:76px;z-index:500;background:#fff;color:#0b57d0\" title=\"My Location\">&#9678;</button>
+  <button id=\"locBtn\" class=\"profile-btn\" style=\"position:absolute;right:12px;bottom:76px;z-index:500;background:#fff;color:#0b57d0\" title=\"My Location\" aria-label=\"My Location\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M12 2v3m0 14v3M2 12h3m14 0h3\"/></svg></button>
   <div id=\"searchDrop\" style=\"position:absolute;top:110px;left:12px;right:12px;max-height:260px;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 4px 18px rgba(32,33,36,.22);z-index:550;display:none\"></div>
   <div id=\"list\" class=\"list-pane\"></div>
   <div id=\"sheet\" class=\"sheet\">
@@ -71,9 +72,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
     <div id=\"sBody\" style=\"margin-top:12px\"></div>
   </div>
   <nav class=\"nav\">
-    <button data-tab=\"explore\" class=\"active\"><span class=\"ic\">&#128506;</span>Explore</button>
-    <button data-tab=\"you\"><span class=\"ic\">&#128100;</span>You</button>
-    <button data-tab=\"contribute\"><span class=\"ic\">&#10133;</span>Contribute</button>
+    <button data-tab=\"explore\" class=\"active\"><span class=\"ic\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15\"/></svg></span>Explore</button>
+    <button data-tab=\"you\"><span class=\"ic\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 20a8 8 0 0 1 16 0\"/></svg></span>You</button>
+    <button data-tab=\"contribute\"><span class=\"ic\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8m-4-4h8\"/></svg></span>Contribute</button>
   </nav>
 </div>
 <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>
