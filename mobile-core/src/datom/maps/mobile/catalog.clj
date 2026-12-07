@@ -4,7 +4,7 @@
   (:import (java.io File)
            (java.net URLDecoder)))
 
-(def default-center {:lat 39.9552 :lng -75.1560})
+(def default-center {:lat 0.0 :lng 0.0})
 (def ^:private featured ["Food & Drink" "Shopping" "Groceries & Markets" "Health & Wellness" "Travel & Transport"])
 (defn load-places [path]
   (let [places (json/read-str (slurp path :encoding "UTF-8"))]

@@ -77,7 +77,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
 </div>
 <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>
 <script>
-const map = L.map('map', {zoomControl:true}).setView([39.9552, -75.1560], 15);
+const map = L.map('map', {zoomControl:true}).setView([0, 0], 2);
 let tileLayer = null, activeTileLayer = null;
 function setTiles(name){ if(activeTileLayer === name) return; activeTileLayer = name; const base = name === 'humanitarian' ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png' : name === 'cycle' ? 'https://tile.openstreetmap.fr/cycle/{z}/{x}/{y}.png' : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'; if(tileLayer) map.removeLayer(tileLayer); tileLayer=L.tileLayer(base,{attribution:'&copy; OpenStreetMap'}).addTo(map); }
 setTiles('standard');
@@ -105,6 +105,14 @@ async function boot(){
   logMsg('boot <- markers=' + ((vm.map && vm.map.markers && vm.map.markers.length) || 0));
   render();
 }
+let queryTimer;
+async function queryGlobal(){
+  const b=map.getBounds(), q=document.getElementById('q').value.trim();
+  const bbox=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(',');
+  try { const r=await fetch('https://68.183.229.229:8791/datoms/query?bbox='+encodeURIComponent(bbox)+(q?'&q='+encodeURIComponent(q):'')); const d=await r.json(); const places=Array.isArray(d)?d:(d.places||d.results||[]); if(places.length) await dispatch({type:'sync-places',places}); } catch(e){logMsg('global query failed: '+e.message);}
+}
+function scheduleGlobal(){clearTimeout(queryTimer);queryTimer=setTimeout(queryGlobal,350);}
+map.on('moveend zoomend',scheduleGlobal);
 function copyLogs(){
   const text = debugLogs.join('\\n');
   const done = () => {
@@ -211,11 +219,12 @@ async function contributeRadius(miles){
     const r = await fetch('https://68.183.229.229:8791/contribute/radius', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lat:c.lat, lon:c.lng, radius_miles:miles, contributor:'jolt-http-web'})});
     const j = await r.json();
     if(el) el.textContent = `Job ${j.job_id} (${j.status}): ${j.tiles_total} tiles total, ${j.tiles_already_in_datoms} already in datoms.`;
+    if(j.job_id){ const poll=async()=>{try{const s=await (await fetch('https://68.183.229.229:8791/contribute/status/'+encodeURIComponent(j.job_id))).json(); if(el)el.textContent=`Job ${j.job_id}: ${s.status}`; scheduleGlobal(); if(!['complete','completed','failed','error'].includes(String(s.status).toLowerCase()))setTimeout(poll,2500);}catch(e){setTimeout(poll,5000)}}; setTimeout(poll,1500); }
   } catch(err) {
     if(el) el.textContent = 'Error: ' + err.message;
   }
 }
-document.getElementById('q').addEventListener('input', e => dispatch({type:'search', value:e.target.value}));
+document.getElementById('q').addEventListener('input', e => {dispatch({type:'search', value:e.target.value}); scheduleGlobal();});
 document.getElementById('q').addEventListener('keydown', e => { if(e.key === 'Enter') dispatch({type:'search-submit', value:e.target.value}); });
 document.getElementById('q').addEventListener('focus', () => render());
 document.getElementById('viewBtn').onclick = () => dispatch({type:'view-mode', value: vm && vm.top_bar && vm.top_bar.view_mode === 'list' ? 'map' : 'list'});
@@ -223,7 +232,7 @@ document.getElementById('settingsBtn').onclick = () => dispatch({type:'settings'
 document.getElementById('profileBtn').onclick = () => dispatch({type:'tab', value:'you'});
 document.getElementById('sClose').onclick = () => dispatch(vm && vm.settings_sheet && vm.settings_sheet.visible ? {type:'settings', value:'close'} : (vm && vm.bottom_bar && vm.bottom_bar.active_tab !== 'explore' ? {type:'tab', value:'explore'} : {type:'dismiss-place'}));
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => dispatch({type:'tab', value:b.dataset.tab}));
-boot();
+boot().then(scheduleGlobal);
 </script>
 </body>
 </html>")

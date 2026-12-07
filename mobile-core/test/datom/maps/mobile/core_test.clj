@@ -15,6 +15,10 @@
   (is (= "Food & Drink" (second (catalog/categories places))))
   (is (= 39.95 (:lat (catalog/center places)))))
 (deftest search-test
+  (let [global [{"id" "world:1" "name" "World place" "lat" 1.0 "lon" 2.0}]
+        synced (state/reduce-state state/initial {"type" "sync-places" "places" global} places)]
+    (is (= ["p1" "p2" "world:1"] (mapv #(get % "id") (:synced_places synced))))
+    (is (= state/initial (state/reduce-state state/initial {"type" "sync-places" "places" [{"name" "bad"}]} places))))
   (is (= ["p1"] (:place_ids (search/matching places [] {:query "cafe dep"}))))
   (is (= ["p1"] (:place_ids (search/matching places [] {:query "CAFE" :category "Food & Drink"}))))
   (is (= ["p2"] (:place_ids (search/matching places [] {:source nil :status "closed"}))))

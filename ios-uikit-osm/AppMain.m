@@ -114,14 +114,14 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   self.map.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:self.map];
   self.map.selectionHandler=^(NSString*i){DMEvent(@"select-place",@{@"id":i});};
-  self.map.cameraHandler=^(CLLocationCoordinate2D c, NSInteger z){DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(z)});};
+  self.map.cameraHandler=^(CLLocationCoordinate2D c, NSInteger z){DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(z)});[self queryGlobal:@""];};
 
   self.search=[UISearchBar new];
   self.search.searchBarStyle=UISearchBarStyleMinimal;
   self.search.backgroundColor=UIColor.systemBackgroundColor;
   self.search.layer.cornerRadius=25;
   self.search.clipsToBounds=YES;
-  self.search.placeholder=@"Search Chinatown";
+  self.search.placeholder=@"Search places worldwide";
   self.search.delegate=self;
   self.search.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:self.search];
@@ -291,7 +291,13 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     if(j)[self render:DMJSON(j)];
   }
 }
-- (void)runSearchQuery:(NSString*)q{DMEvent(@"search",@{@"value":q?:@""});}
+- (void)queryGlobal:(NSString*)q{
+  CLLocationCoordinate2D c=self.map.centerCoordinate; double span=fmax(0.01,180.0/pow(2.0,MAX(1,self.map.zoomLevel-1)));
+  NSString *bbox=[NSString stringWithFormat:@"%.6f,%.6f,%.6f,%.6f",c.longitude-span,c.latitude-span,c.longitude+span,c.latitude+span];
+  NSURLComponents *parts=[NSURLComponents componentsWithString:@"https://68.183.229.229:8791/datoms/query"]; NSMutableArray *items=[NSMutableArray arrayWithObject:[NSURLQueryItem queryItemWithName:@"bbox" value:bbox]]; if(q.length)[items addObject:[NSURLQueryItem queryItemWithName:@"q" value:q]]; parts.queryItems=items;
+  [[[NSURLSession.sharedSession dataTaskWithURL:parts.URL completionHandler:^(NSData*d,NSURLResponse*r,NSError*e){if(e||!d)return; id obj=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]; NSArray *places=[obj isKindOfClass:NSArray.class]?obj:([obj isKindOfClass:NSDictionary.class]?obj[@"places"]?:obj[@"results"]:nil); if([places isKindOfClass:NSArray.class]&&places.count)DMEvent(@"sync-places",@{@"places":places});}] resume];
+}
+- (void)runSearchQuery:(NSString*)q{DMEvent(@"search",@{@"value":q?:@""});[self queryGlobal:q?:@""];}
 - (void)searchBar:(UISearchBar*)s textDidChange:(NSString*)q{
   [NSObject cancelPreviousPerformRequestsWithTarget:self];
   [self performSelector:@selector(runSearchQuery:) withObject:(q?:@"") afterDelay:0.15];
@@ -531,6 +537,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
         msg = [NSString stringWithFormat:@"Job %@ (%@)\nTiles: %@ total, %@ already in datoms, %@ queued",
                res[@"job_id"], res[@"status"], res[@"tiles_total"], res[@"tiles_already_in_datoms"],
                @([res[@"tiles_total"] integerValue] - [res[@"tiles_already_in_datoms"] integerValue])];
+        NSString *job=[res[@"job_id"] description]; if(job.length){ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{ BOOL done=NO; while(!done){ [NSThread sleepForTimeInterval:2.5]; NSURL *u=[NSURL URLWithString:[NSString stringWithFormat:@"https://68.183.229.229:8791/contribute/status/%@",job]]; dispatch_semaphore_t sem=dispatch_semaphore_create(0); __block NSDictionary *status=nil; [[[NSURLSession.sharedSession dataTaskWithURL:u completionHandler:^(NSData *sd,NSURLResponse *sr,NSError *se){if(sd)status=[NSJSONSerialization JSONObjectWithData:sd options:0 error:nil];dispatch_semaphore_signal(sem);}] resume]; dispatch_semaphore_wait(sem,DISPATCH_TIME_FOREVER); NSString *st=[status[@"status"] lowercaseString]; dispatch_async(dispatch_get_main_queue(),^{[self queryGlobal:@""];}); done=[@[@"complete",@"completed",@"failed",@"error"] containsObject:st?:@""]; } }); }
       }
     }
     DMLog(@"contributeRadius response: %@", msg);

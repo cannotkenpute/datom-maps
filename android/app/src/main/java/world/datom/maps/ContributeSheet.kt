@@ -35,7 +35,9 @@ class ContributeSheet(private val context: Context, private val send: (JSONObjec
                             conn.setRequestProperty("Content-Type", "application/json")
                             conn.outputStream.use { it.write(JSONObject().put("lat", lat).put("lon", lng).put("radius_miles", miles).put("contributor", "android").toString().toByteArray()) }
                             val resp = conn.inputStream.bufferedReader().readText()
+                            val job = JSONObject(resp).optString("job_id")
                             android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(context, "Datoms job queued ($miles mi): $resp", Toast.LENGTH_LONG).show() }
+                            if (job.isNotBlank()) Thread { var done = false; while (!done) { try { Thread.sleep(2500); val status = java.net.URL("https://68.183.229.229:8791/contribute/status/$job").readText(); val state = JSONObject(status).optString("status").lowercase(); send(JSONObject().put("type", "global-refresh")); done = state in listOf("complete", "completed", "failed", "error") } catch (_: Exception) { Thread.sleep(3000) } } }.start()
                         } catch (e: Exception) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show() }
                         }

@@ -55,6 +55,10 @@
           (spit (io/file storage-dir "saved.edn") (pr-str (vec (:saved_ids next)))))
         (when (not= (:recent_searches @state) (:recent_searches next))
           (spit (io/file storage-dir "recents.edn") (pr-str (vec (:recent_searches next)))))
+        (when (and (= "sync-places" (get event "type")) (vector? (get event "places")) (seq (get event "places")))
+          (swap! runtime update :places (fn [old]
+                                          (->> (concat old (get event "places"))
+                                               (reduce (fn [m p] (assoc m (get p "id") p)) {}) vals vec))))
         (reset! state (assoc next :effects []))
         (doseq [[effect arg] (:effects next)]
           (case effect

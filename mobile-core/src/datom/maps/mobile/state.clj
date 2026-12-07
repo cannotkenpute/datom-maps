@@ -4,7 +4,7 @@
             [datom.maps.mobile.contributions :as contributions]))
 (def initial {:search_query "" :recent_searches [] :saved_ids [] :open_now false :map_layer "standard"
               :view_mode "map" :active_category "All categories" :active_tab "explore"
-              :map {:center catalog/default-center :zoom 13} :selected_place_id nil
+              :map {:center catalog/default-center :zoom 2} :selected_place_id nil
               :place_sheet {:visible false :detent "compact"} :you_sheet {:visible false}
               :settings_sheet {:visible false}
               :contribute_sheet {:visible false :errors [] :status nil :rating nil :text "" :photo nil} :effects []})
@@ -16,6 +16,11 @@
     (case type
       "search" (assoc s :search_query (or value ""))
       "search-submit" (remember (assoc s :search_query (or value (:search_query s) "")) value)
+      "sync-places" (let [incoming (get event "places")]
+                      (if (and (vector? incoming) (every? #(and (map? %) (string? (get % "id"))) incoming)
+                               (seq incoming))
+                        (assoc s :synced_places (->> (concat (or (:synced_places s) places) incoming)
+                                                     (reduce (fn [m p] (assoc m (get p "id") p)) {}) vals vec)) s))
       "clear-recents" (assoc s :recent_searches [])
       "map-camera" (let [lat (get event "lat") lng (get event "lng") zoom (get event "zoom")]
                      (if (and (number? lat) (number? lng) (number? zoom))

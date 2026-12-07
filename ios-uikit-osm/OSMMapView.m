@@ -44,8 +44,8 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         [self addSubview:self.canvas];
         self.tiles=[NSMutableDictionary new];
         self.pins=[NSMutableDictionary new];
-        self.zoomLevel=13;
-        self.centerCoordinate=CLLocationCoordinate2DMake(39.9552,-75.1560);
+        self.zoomLevel=2;
+        self.centerCoordinate=CLLocationCoordinate2DMake(0,0);
         self.attribution=[UILabel new];
         self.attribution.text=@"© OpenStreetMap contributors";
         self.attribution.font=[UIFont systemFontOfSize:10];

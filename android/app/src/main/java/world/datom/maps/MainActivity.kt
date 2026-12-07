@@ -31,6 +31,7 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import java.io.File
+import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity(), MobileCore.Listener {
     private lateinit var map: MapView
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
     private var activeTileLayer = ""
     private var applyingModel = false
     private val markerMap = mutableMapOf<String, Marker>()
+    private val queryHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var queryRunnable: Runnable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +53,7 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
         Configuration.getInstance().userAgentValue = packageName
         Configuration.getInstance().osmdroidBasePath = File(cacheDir, "osm"); Configuration.getInstance().osmdroidTileCache = File(cacheDir, "osm/tiles")
         root = FrameLayout(this)
-        map = MapView(this).apply { setTileSource(TileSourceFactory.MAPNIK); setMultiTouchControls(true); controller.setZoom(13.0); controller.setCenter(GeoPoint(39.9538, -75.1604)) }
+        map = MapView(this).apply { setTileSource(TileSourceFactory.MAPNIK); setMultiTouchControls(true); controller.setZoom(2.0); controller.setCenter(GeoPoint(0.0, 0.0)) }
         root.addView(map, FrameLayout.LayoutParams(-1, -1))
         map.addMapListener(object : MapListener {
             override fun onScroll(event: ScrollEvent?): Boolean { if (!applyingModel) syncCamera(); return false }
@@ -73,11 +76,11 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
         handleIntent(intent)
     }
     private fun copyAsset(name: String, target: File): File { assets.open(name).use { input -> target.outputStream().use { output -> input.copyTo(output) } }; return target }
-    private fun dispatch(event: JSONObject) { MobileCore.nativeDispatch(event.toString()) }
+    private fun dispatch(event: JSONObject) { if (event.optString("type") == "global-refresh") { queryGlobal(""); return }; MobileCore.nativeDispatch(event.toString()) }
     override fun onCoreCallback(kind: String, value: String) {
         runOnUiThread {
             when (kind) {
-                "view-model" -> try { model = JSONObject(value); render(model) } catch (_: Exception) {}
+                "view-model" -> try { model = JSONObject(value); render(model); if (model.optString("refresh_global") == "true") queryGlobal("") } catch (_: Exception) {}
                 "open-url" -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value))) } catch (_: Exception) {}
                 "share-text" -> startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, value), "Share place"))
                 "request-location" -> {
@@ -93,7 +96,8 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
         val top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 36, 12, 0) }
         val search = EditText(this).apply { hint = "Search places"; singleLine = true; setTextColor(Color.BLACK); setPadding(18, 8, 18, 8); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 36f }; elevation = 6f }
         search.layoutParams = LinearLayout.LayoutParams(0, 52, 1f)
-        search.setOnEditorActionListener { v, _, _ -> dispatch(JSONObject().put("type", "search-submit").put("value", v.text.toString())); true }
+        search.hint = "Search places worldwide"
+        search.setOnEditorActionListener { v, _, _ -> dispatch(JSONObject().put("type", "search-submit").put("value", v.text.toString())); queryGlobal(v.text.toString()); true }
         search.setOnFocusChangeListener { _, focused -> if (focused) { val recents = model.optJSONObject("top_bar")?.optJSONArray("recent_searches") ?: org.json.JSONArray(); if (recents.length() > 0) { val items = Array(recents.length()) { i -> recents.optString(i) } + "Clear recent searches"; AlertDialog.Builder(this).setTitle("Recent searches").setItems(items) { _, which -> if (which == recents.length()) dispatch(JSONObject().put("type", "clear-recents")) else { search.setText(items[which]); search.setSelection(search.text.length); dispatch(JSONObject().put("type", "search-submit").put("value", items[which])) } }.show() } } }
         val profile = TextView(this).apply { text = "◉"; textSize = 24f; gravity = Gravity.CENTER; background = GradientDrawable().apply { setColor(Color.WHITE); shape = GradientDrawable.OVAL }; elevation = 6f; setOnClickListener { dispatch(JSONObject().put("type", "tab").put("value", "you")) } }
         profile.layoutParams = LinearLayout.LayoutParams(52, 52)
@@ -183,6 +187,18 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
         val currentZoom = model.optJSONObject("map")?.optDouble("zoom", map.zoomLevelDouble) ?: map.zoomLevelDouble
         if (current != null && kotlin.math.abs(current.optDouble("lat") - center.latitude) < 0.000001 && kotlin.math.abs(current.optDouble("lng") - center.longitude) < 0.000001 && kotlin.math.abs(currentZoom - map.zoomLevelDouble) < 0.05) return
         dispatch(JSONObject().put("type", "map-camera").put("lat", center.latitude).put("lng", center.longitude).put("zoom", map.zoomLevelDouble))
+        queryRunnable?.let { queryHandler.removeCallbacks(it) }; queryRunnable = Runnable { queryGlobal(model.optJSONObject("top_bar")?.optString("search_query", "") ?: "") }; queryHandler.postDelayed(queryRunnable!!, 400)
+    }
+    private fun queryGlobal(q: String) {
+        val box = map.boundingBox
+        val bbox = "${box.lonWest},${box.latSouth},${box.lonEast},${box.latNorth}"
+        Thread { try {
+            val url = "https://68.183.229.229:8791/datoms/query?bbox=${URLEncoder.encode(bbox, "UTF-8")}" + if (q.isBlank()) "" else "&q=${URLEncoder.encode(q, "UTF-8")}"
+            val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            val json = conn.inputStream.bufferedReader().readText(); conn.disconnect()
+            val root = org.json.JSONTokener(json).nextValue(); val places = if (root is org.json.JSONArray) root else (root as JSONObject).optJSONArray("places") ?: (root as JSONObject).optJSONArray("results")
+            if (places != null && places.length() > 0) runOnUiThread { dispatch(JSONObject().put("type", "sync-places").put("places", places)) }
+        } catch (_: Exception) {} }.start()
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleIntent(intent) }
     override fun onResume() { super.onResume(); map.onResume() }
