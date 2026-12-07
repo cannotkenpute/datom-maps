@@ -191,7 +191,7 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
     }
     private fun queryGlobal(q: String) {
         val box = map.boundingBox
-        val bbox = "${box.lonWest},${box.latSouth},${box.lonEast},${box.latNorth}"
+        val bbox = "${box.latSouth},${box.lonWest},${box.latNorth},${box.lonEast}"
         Thread { try {
             val url = "https://68.183.229.229:8791/datoms/query?bbox=${URLEncoder.encode(bbox, "UTF-8")}" + if (q.isBlank()) "" else "&q=${URLEncoder.encode(q, "UTF-8")}"
             val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection

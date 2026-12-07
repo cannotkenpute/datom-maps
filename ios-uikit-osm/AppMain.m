@@ -301,7 +301,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 }
 - (void)queryGlobal:(NSString*)q{
   CLLocationCoordinate2D c=self.map.centerCoordinate; double span=fmax(0.01,180.0/pow(2.0,MAX(1,self.map.zoomLevel-1)));
-  NSString *bbox=[NSString stringWithFormat:@"%.6f,%.6f,%.6f,%.6f",c.longitude-span,c.latitude-span,c.longitude+span,c.latitude+span];
+  NSString *bbox=[NSString stringWithFormat:@"%.6f,%.6f,%.6f,%.6f",c.latitude-span,c.longitude-span,c.latitude+span,c.longitude+span];
   NSURLComponents *parts=[NSURLComponents componentsWithString:@"https://68.183.229.229:8791/datoms/query"]; NSMutableArray *items=[NSMutableArray arrayWithObject:[NSURLQueryItem queryItemWithName:@"bbox" value:bbox]]; if(q.length)[items addObject:[NSURLQueryItem queryItemWithName:@"q" value:q]]; parts.queryItems=items;
   [[[NSURLSession.sharedSession dataTaskWithURL:parts.URL completionHandler:^(NSData*d,NSURLResponse*r,NSError*e){if(e||!d)return; id obj=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]; NSArray *places=[obj isKindOfClass:NSArray.class]?obj:([obj isKindOfClass:NSDictionary.class]?obj[@"places"]?:obj[@"results"]:nil); if([places isKindOfClass:NSArray.class]&&places.count)DMEvent(@"sync-places",@{@"places":places});}] resume];
 }

@@ -110,11 +110,11 @@ async function boot(){
 let queryTimer;
 async function queryGlobal(){
   const b=map.getBounds(), q=document.getElementById('q').value.trim();
-  const bbox=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(',');
+  const bbox=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].join(',');
   try { const r=await fetch('https://68.183.229.229:8791/datoms/query?bbox='+encodeURIComponent(bbox)+(q?'&q='+encodeURIComponent(q):'')); const d=await r.json(); const places=Array.isArray(d)?d:(d.places||d.results||[]); if(places.length) await dispatch({type:'sync-places',places}); } catch(e){logMsg('global query failed: '+e.message);}
 }
 function scheduleGlobal(){clearTimeout(queryTimer);queryTimer=setTimeout(queryGlobal,350);}
-map.on('moveend zoomend',scheduleGlobal);
+map.on('moveend zoomend', () => { render(); scheduleGlobal(); });
 function copyLogs(){
   const text = debugLogs.join('\\n');
   const done = () => {
@@ -164,8 +164,10 @@ function render(){
   });
   if (vm.map && vm.map.layer) setTiles(vm.map.layer);
   const markers = (vm.map && vm.map.markers) || [];
+  const bounds = map.getBounds().pad(0.25);
+  const inView = markers.filter(m => Number.isFinite(m.lat) && Number.isFinite(m.lng) && bounds.contains([m.lat, m.lng]));
   layer.clearLayers();
-  markers.slice(0, 300).forEach(m => {
+  (inView.length ? inView : markers).slice(0, 300).forEach(m => {
     L.circleMarker([m.lat, m.lng], {radius:7, color:'#0b57d0', fillColor:'#fff', fillOpacity:1, weight:2})
       .on('click', () => dispatch({type:'select-place', id:m.id}))
       .addTo(layer);
