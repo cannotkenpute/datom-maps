@@ -89,7 +89,21 @@ DM_EXPORT void view_model_updated(const char*j){
 DM_EXPORT void open_url(const char*u){NSString*s=u?[NSString stringWithUTF8String:u]:nil;if(s)dispatch_async(dispatch_get_main_queue(),^{[UIApplication.sharedApplication openURL:[NSURL URLWithString:s] options:@{} completionHandler:nil];});}
 DM_EXPORT void share_text(const char*t){NSString*s=t?[NSString stringWithUTF8String:t]:@"";dispatch_async(dispatch_get_main_queue(),^{DMRoot*r=DMController;UIActivityViewController*a=[[UIActivityViewController alloc]initWithActivityItems:@[s] applicationActivities:nil];a.popoverPresentationController.sourceView=r.view;[r presentViewController:a animated:YES completion:nil];});}
 DM_EXPORT void pick_photo(void){dispatch_async(dispatch_get_main_queue(),^{DMRoot*r=DMController;PHPickerConfiguration*c=[PHPickerConfiguration new];c.filter=PHPickerFilter.imagesFilter;c.selectionLimit=1;PHPickerViewController*p=[[PHPickerViewController alloc]initWithConfiguration:c];p.delegate=r;[r presentViewController:p animated:YES completion:nil];});}
-DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^{DMRoot*r=DMController;r.location=[CLLocationManager new];r.location.delegate=r;[r.location requestWhenInUseAuthorization];[r.location requestLocation];});}
+DM_EXPORT void request_location(void){
+  dispatch_async(dispatch_get_main_queue(),^{
+    DMRoot*r=DMController;
+    if(!r)return;
+    if(!r.location){r.location=[CLLocationManager new];r.location.delegate=r;}
+    CLAuthorizationStatus st=r.location.authorizationStatus;
+    if(st==kCLAuthorizationStatusNotDetermined){
+      [r.location requestWhenInUseAuthorization];
+    } else if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
+      [r.location requestLocation];
+    } else {
+      DMLog(@"location permission denied/restricted (%d)", (int)st);
+    }
+  });
+}
 
 @implementation DMRoot
 - (UIButton*)button:(NSString*)title action:(SEL)sel{
@@ -394,6 +408,11 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (void)zoomOut:(id)x{[self.map zoomBy:-1];}
 - (void)recenter:(id)x{DMEvent(@"request-location",@{});}
 - (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{if(a.count){[self.map recenterOn:a.lastObject.coordinate];CLLocationCoordinate2D c=a.lastObject.coordinate;DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});[self queryGlobal:@""];}}
+- (void)locationManager:(CLLocationManager*)m didFailWithError:(NSError*)e{DMLog(@"location error: %@", e.localizedDescription);}
+- (void)locationManagerDidChangeAuthorization:(CLLocationManager*)m{
+  CLAuthorizationStatus st=m.authorizationStatus;
+  if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways)[m requestLocation];
+}
 - (void)dragSheet:(UIPanGestureRecognizer*)p{if(p.state!=UIGestureRecognizerStateEnded)return;CGFloat dy=[p translationInView:self.view].y;if(dy>100){if(self.expanded)DMEvent(@"detent",@{@"value":@"compact"});else DMEvent(@"dismiss-place",@{});}else if(dy < -35)DMEvent(@"detent",@{@"value":@"expanded"});}
 - (void)render:(NSDictionary*)m{
   if(![m isKindOfClass:NSDictionary.class])return;
