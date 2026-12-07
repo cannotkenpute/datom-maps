@@ -47,6 +47,18 @@
       (is (every? #(<= 0 %) positions))
       (is (= positions (vec (sort positions)))))))
 
+(deftest viewport-crossing-antimeridian-is-accepted
+  ;; west > east represents a viewport spanning the ±180° meridian.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {:query "sang kee"})
+  (event "category" {:group "Food & Drink"})
+  (let [state (event "viewport" {:south -20 :west 170 :north 20 :east -170})]
+    (is (nil? (:error state)))
+    (is (= "sang kee" (:query state)))
+    (is (= "Food & Drink" (:category state)))
+    (is (empty? (:pins state)))
+    (is (pos? (count (:results state))))))
+
 (deftest selection-and-invalid-events-are-transactional
   (is (= 0 (core/start places-path search-path)))
   (event "search" {:query "zzz"})
