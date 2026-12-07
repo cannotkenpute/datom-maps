@@ -212,8 +212,10 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
         NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
         config.HTTPAdditionalHeaders = @{@"User-Agent": agent};
         config.requestCachePolicy = NSURLRequestUseProtocolCachePolicy;
-        config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:8 * 1024 * 1024
-            diskCapacity:64 * 1024 * 1024 diskPath:@"datom-osm-tiles"];
+        NSUInteger memoryMB = MAX(0, [[startup[@"basemap-tile-cache-memory-mb"] firstObject] integerValue]);
+        NSUInteger diskMB = MAX(0, [[startup[@"basemap-tile-cache-disk-mb"] firstObject] integerValue]);
+        config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:memoryMB * 1024 * 1024
+            diskCapacity:diskMB * 1024 * 1024 diskPath:@"datom-osm-tiles"];
         DMStreetTiles *tiles = [[DMStreetTiles alloc] initWithURLTemplate:template];
         tiles.tilesSession = [NSURLSession sessionWithConfiguration:config];
         tiles.maximumZ = 19;
