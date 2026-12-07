@@ -154,6 +154,13 @@
       (is (= 1 (count cs)))
       (is (= ["a" "b"] (:ids (first cs))))
       (is (= 2 (:count (first cs)))))
+    ;; Cluster membership, centroid, and output order are independent of input order.
+    (let [pins [{"id" "a" "lat" 0.1 "lon" 0.1}
+                {"id" "b" "lat" 0.2 "lon" 0.2}
+                {"id" "c" "lat" 6.0 "lon" 6.0}]
+          forward (core/cluster-pins pins [0 0 12 12])
+          reversed (core/cluster-pins (reverse pins) [0 0 12 12])]
+      (is (= forward reversed)))
     ;; empty pins yield no clusters
     (is (= [] (core/cluster-pins [] [0 0 12 12])))
     ;; a nil bbox sizes cells from the pins' own extent
