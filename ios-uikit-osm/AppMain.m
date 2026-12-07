@@ -387,7 +387,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   DMLog(@"bundle places=%@ search=%@ initFn=%p", c.path, s.path, DMInitFn);
   if(c&&s&&DMInitFn){
     NSString *cp = [c.path copy], *sp = [s.path copy], *dp = [d copy];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    dispatch_async(dispatch_get_main_queue(), ^{
       int rc = DMInitFn(cp.UTF8String, sp.UTF8String, dp.UTF8String);
       DMLog(@"DMInitFn rc=%d", rc);
     });
