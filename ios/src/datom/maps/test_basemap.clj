@@ -38,6 +38,9 @@
     (assert (= {:retry? true :delay-ms 1000}
                (basemap/tile-retry-policy (assoc config :tile-retry-count 3) 3 599 false)))
     (assert (false? (basemap/retryable-failure? 600 false)))
+    (assert (false? (basemap/retryable-failure? 499 false)))
+    (assert (true? (basemap/retryable-failure? 429 false)))
+    (assert (true? (basemap/retryable-failure? 500 false)))
     (assert (nil? (basemap/tile-retry-policy (assoc config :tile-retry-count 0)
                                              1 503 false)))
     (println "Native basemap configuration and tile retry policy verified")))
