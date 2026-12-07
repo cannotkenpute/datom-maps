@@ -39,13 +39,15 @@
                       (<= 39.95 (:lat %) 39.954) (<= -75.16 (:lon %) -75.15))
                 (:pins in-bounds)))
     (is (= "" (:category (event "category" {:group ""}))))
-    ;; Filtering to a category must preserve the web's global name ordering,
-    ;; rather than re-sorting the matching subset by a different key.
-    (let [all-ids (ids (:results (event "category" {:group ""})))
-          food-ids (ids (:results (event "category" {:group "Food & Drink"})))
-          positions (filterv #(<= 0 %) (mapv #(.indexOf all-ids %) food-ids))]
-      (is (every? #(<= 0 %) positions))
-      (is (= positions (vec (sort positions)))))))
+    ;; Filtering to any category must preserve the web's global name ordering,
+    ;; rather than re-sorting the matching subset by a different key. Results
+    ;; are capped at 80, so compare only category entries present in the global
+    ;; 80-result window; later entries intentionally have no global position.
+    (let [all-ids (ids (:results (event "category" {:group ""})))]
+      (doseq [group (:categories food)]
+        (let [filtered-ids (ids (:results (event "category" {:group group})))
+              positions (filterv #(<= 0 %) (mapv #(.indexOf all-ids %) filtered-ids))]
+          (is (= positions (vec (sort positions))) (str group " keeps global name ordering")))))))
 
 (deftest viewport-crossing-antimeridian-is-accepted
   ;; west > east represents a viewport spanning the ±180° meridian.
