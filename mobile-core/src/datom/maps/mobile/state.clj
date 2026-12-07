@@ -5,14 +5,19 @@
 (def initial {:search_query "" :view_mode "map" :active_category "All categories" :active_tab "explore"
               :map {:center catalog/default-center :zoom 13} :selected_place_id nil
               :place_sheet {:visible false :detent "compact"} :you_sheet {:visible false}
+              :settings_sheet {:visible false}
               :contribute_sheet {:visible false :errors [] :status nil :rating nil :text "" :photo nil} :effects []})
 (defn reduce-state [s event places]
   (let [type (get event "type") value (get event "value") id (get event "id")]
     (case type
       "search" (assoc s :search_query (or value ""))
+      "map-camera" (let [lat (get event "lat") lng (get event "lng") zoom (get event "zoom")]
+                     (if (and (number? lat) (number? lng) (number? zoom))
+                       (assoc s :map {:center {:lat lat :lng lng} :zoom (max 1 (min 22 zoom))}) s))
       "view-mode" (if (contains? #{"map" "list"} value) (assoc s :view_mode value) s)
       "category" (assoc s :active_category value)
-      "tab" (-> s (assoc :active_tab value) (assoc :you_sheet {:visible (= value "you")}) (assoc :contribute_sheet {:visible (= value "contribute") :errors [] :status nil}))
+      "tab" (-> s (assoc :active_tab value) (assoc :you_sheet {:visible (= value "you")}) (assoc :settings_sheet {:visible false}) (assoc :contribute_sheet {:visible (= value "contribute") :errors [] :status nil}))
+      "settings" (assoc s :settings_sheet {:visible (not= value "close")} :you_sheet {:visible false} :contribute_sheet {:visible false :errors [] :status nil})
       "select-place" (if (catalog/by-id places id) (assoc s :selected_place_id id :place_sheet {:visible true :detent "compact"}) s)
       "dismiss-place" (assoc s :selected_place_id nil :place_sheet {:visible false :detent "compact"})
       "detent" (if (contains? #{"compact" "expanded"} value) (assoc-in s [:place_sheet :detent] value) s)
@@ -38,5 +43,6 @@
      :place_sheet (merge (:place_sheet s) {:place selected :rating_summary {:count n :average (when (pos? n) (/ (reduce + ratings) (double n)))}
        :actions {:directions (boolean selected) :share (boolean selected) :save (boolean selected) :contribute true} :contributions approved})
      :you_sheet (merge (:you_sheet s) {:wallet wallet :validation_errors []})
+     :settings_sheet (or (:settings_sheet s) {:visible false})
      :contribute_sheet (dissoc (:contribute_sheet s) :photo) :effects (:effects s)}))
 (defn view-model-json [s places contributions wallet] (json/write-str (view-model s places contributions wallet)))

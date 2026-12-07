@@ -2,6 +2,8 @@
 #import <CoreGraphics/CoreGraphics.h>
 #import <ImageIO/ImageIO.h>
 
+extern void datom_mobile_log(const char *msg);
+
 static const CGFloat OSMTileSize = 256.0;
 static NSCache<NSString *, UIImage *> *OSMTileCache;
 static NSURLSession *OSMSession;
@@ -47,7 +49,16 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 - (void)requestTileZ:(NSInteger)z x:(NSInteger)x y:(NSInteger)y image:(UIImageView *)view {
     NSInteger n=1<<z; x=((x%n)+n)%n; if(y<0||y>=n)return; NSString *key=[NSString stringWithFormat:@"%ld/%ld/%ld",(long)z,(long)x,(long)y]; UIImage *cached=[OSMTileCache objectForKey:key]; if(cached){view.image=cached;return;}
     NSURL *url=[NSURL URLWithString:[NSString stringWithFormat:@"https://tile.openstreetmap.org/%ld/%ld/%ld.png",(long)z,(long)x,(long)y]]; NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:url]; [req setValue:@"DatomMaps/1.0 (iOS; UIKit OSM renderer)" forHTTPHeaderField:@"User-Agent"];
-    [[OSMSession dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){ if(e||!d.length)return; UIImage *im=[UIImage imageWithData:d]; if(!im)return; [OSMTileCache setObject:im forKey:key]; dispatch_async(dispatch_get_main_queue(),^{ if([view.superview isEqual:self])view.image=im; }); }] resume];
+    [[OSMSession dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
+        NSHTTPURLResponse *hr = [r isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)r : nil;
+        if (e) { datom_mobile_log([NSString stringWithFormat:@"osm tile %@ err: %@", key, e.localizedDescription].UTF8String); return; }
+        if (hr && hr.statusCode != 200) { datom_mobile_log([NSString stringWithFormat:@"osm tile %@ http %ld", key, (long)hr.statusCode].UTF8String); return; }
+        if (!d.length) return;
+        UIImage *im=[UIImage imageWithData:d];
+        if (!im) { datom_mobile_log([NSString stringWithFormat:@"osm tile %@ invalid image (%lu bytes)", key, (unsigned long)d.length].UTF8String); return; }
+        [OSMTileCache setObject:im forKey:key];
+        dispatch_async(dispatch_get_main_queue(),^{ if([view.superview isEqual:self])view.image=im; });
+    }] resume];
 }
 - (void)redraw {
     if(self.bounds.size.width<1||self.bounds.size.height<1)return;
