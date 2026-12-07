@@ -58,6 +58,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
     <div id=\"pills\" class=\"pills\"></div>
   </div>
   <div id=\"map\"></div>
+  <div id=\"searchDrop\" style=\"position:absolute;top:110px;left:12px;right:12px;max-height:260px;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 4px 18px rgba(32,33,36,.22);z-index:550;display:none\"></div>
   <div id=\"list\" class=\"list-pane\"></div>
   <div id=\"sheet\" class=\"sheet\">
     <div class=\"handle\"></div>
@@ -125,6 +126,16 @@ function render(){
   const tb = vm.top_bar || {};
   const qEl = document.getElementById('q');
   if(document.activeElement !== qEl) qEl.value = tb.search_query || '';
+  const drop = document.getElementById('searchDrop');
+  const sres = tb.search_results || [];
+  if((tb.search_query || '').trim() && !(vm.place_sheet && vm.place_sheet.visible) && tb.view_mode !== 'list'){
+    drop.style.display = 'block';
+    drop.innerHTML = sres.length
+      ? sres.map(r => `<div class=\"card\" onclick=\"pickSearch('${r.id}',${r.lat},${r.lng})\"><strong>${r.name}</strong><div class=\"muted\">${[r.category,r.address].filter(Boolean).join(' · ')}</div></div>`).join('')
+      : '<div class=\"card muted\">No matching places found.</div>';
+  } else {
+    drop.style.display = 'none';
+  }
   document.getElementById('viewBtn').textContent = tb.view_mode === 'list' ? 'Map' : 'List';
   const pillsEl = document.getElementById('pills');
   pillsEl.innerHTML = '';
@@ -178,6 +189,11 @@ function render(){
   } else {
     sh.classList.remove('open');
   }
+}
+function pickSearch(id, lat, lng){
+  document.getElementById('searchDrop').style.display = 'none';
+  if(lat && lng) map.setView([lat, lng], 17);
+  dispatch({type:'select-place', id});
 }
 document.getElementById('q').addEventListener('input', e => dispatch({type:'search', value:e.target.value}));
 document.getElementById('viewBtn').onclick = () => dispatch({type:'view-mode', value: vm && vm.top_bar && vm.top_bar.view_mode === 'list' ? 'map' : 'list'});

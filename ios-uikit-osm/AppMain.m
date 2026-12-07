@@ -76,7 +76,7 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
 @interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 @end
@@ -147,6 +147,22 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   self.catStack.translatesAutoresizingMaskIntoConstraints=NO;
   [self.cats addSubview:self.catStack];
 
+  self.resultsScroll=[UIScrollView new];
+  self.resultsScroll.translatesAutoresizingMaskIntoConstraints=NO;
+  self.resultsScroll.backgroundColor=UIColor.systemBackgroundColor;
+  self.resultsScroll.layer.cornerRadius=16;
+  self.resultsScroll.layer.shadowOpacity=.16;
+  self.resultsScroll.layer.shadowRadius=10;
+  self.resultsScroll.hidden=YES;
+  [self.view addSubview:self.resultsScroll];
+  self.resultsStack=[UIStackView new];
+  self.resultsStack.axis=UILayoutConstraintAxisVertical;
+  self.resultsStack.spacing=2;
+  self.resultsStack.layoutMargins=UIEdgeInsetsMake(6,8,6,8);
+  self.resultsStack.layoutMarginsRelativeArrangement=YES;
+  self.resultsStack.translatesAutoresizingMaskIntoConstraints=NO;
+  [self.resultsScroll addSubview:self.resultsStack];
+
   self.tabBar=[UIView new];
   self.tabBar.translatesAutoresizingMaskIntoConstraints=NO;
   self.tabBar.backgroundColor=UIColor.systemBackgroundColor;
@@ -201,6 +217,9 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     [self.sheet.heightAnchor constraintGreaterThanOrEqualToConstant:300],
     [self.sheet.heightAnchor constraintLessThanOrEqualToAnchor:self.view.heightAnchor multiplier:0.65]
   ]];
+  NSLayoutConstraint *rsH = [self.resultsScroll.heightAnchor constraintEqualToAnchor:self.resultsStack.heightAnchor];
+  rsH.priority = UILayoutPriorityDefaultLow;
+  rsH.active = YES;
   NSLayoutConstraint *scH = [scroll.heightAnchor constraintEqualToAnchor:self.sheetStack.heightAnchor];
   scH.priority = UILayoutPriorityDefaultLow;
   scH.active = YES;
@@ -237,6 +256,15 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     [self.catStack.leadingAnchor constraintEqualToAnchor:self.cats.contentLayoutGuide.leadingAnchor constant:14],
     [self.catStack.trailingAnchor constraintEqualToAnchor:self.cats.contentLayoutGuide.trailingAnchor constant:-14],
     [self.catStack.heightAnchor constraintEqualToAnchor:self.cats.frameLayoutGuide.heightAnchor],
+    [self.resultsScroll.topAnchor constraintEqualToAnchor:self.cats.bottomAnchor constant:6],
+    [self.resultsScroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:14],
+    [self.resultsScroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-14],
+    [self.resultsScroll.heightAnchor constraintLessThanOrEqualToConstant:260],
+    [self.resultsStack.topAnchor constraintEqualToAnchor:self.resultsScroll.contentLayoutGuide.topAnchor],
+    [self.resultsStack.bottomAnchor constraintEqualToAnchor:self.resultsScroll.contentLayoutGuide.bottomAnchor],
+    [self.resultsStack.leadingAnchor constraintEqualToAnchor:self.resultsScroll.contentLayoutGuide.leadingAnchor],
+    [self.resultsStack.trailingAnchor constraintEqualToAnchor:self.resultsScroll.contentLayoutGuide.trailingAnchor],
+    [self.resultsStack.widthAnchor constraintEqualToAnchor:self.resultsScroll.frameLayoutGuide.widthAnchor],
     [self.tabBar.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
     [self.tabBar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
     [self.tabBar.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-12],
@@ -262,8 +290,29 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     if(j)[self render:DMJSON(j)];
   }
 }
-- (void)searchBar:(UISearchBar*)s textDidChange:(NSString*)q{DMEvent(@"search",@{@"value":q?:@""});}
-- (void)searchBarSearchButtonClicked:(UISearchBar*)s{[s resignFirstResponder];}
+- (void)runSearchQuery:(NSString*)q{DMEvent(@"search",@{@"value":q?:@""});}
+- (void)searchBar:(UISearchBar*)s textDidChange:(NSString*)q{
+  [NSObject cancelPreviousPerformRequestsWithTarget:self];
+  [self performSelector:@selector(runSearchQuery:) withObject:(q?:@"") afterDelay:0.15];
+}
+- (void)searchBarSearchButtonClicked:(UISearchBar*)s{
+  [s resignFirstResponder];
+  [NSObject cancelPreviousPerformRequestsWithTarget:self];
+  DMEvent(@"search",@{@"value":s.text?:@""});
+}
+- (void)pickSearchResult:(UIButton*)b{
+  [self.search resignFirstResponder];
+  self.resultsScroll.hidden=YES;
+  NSString *pid = b.accessibilityIdentifier ?: @"";
+  if(b.accessibilityValue.length){
+    NSArray *c = [b.accessibilityValue componentsSeparatedByString:@","];
+    if(c.count==2){
+      self.map.zoomLevel = 16;
+      [self.map recenterOn:CLLocationCoordinate2DMake([c[0] doubleValue],[c[1] doubleValue])];
+    }
+  }
+  DMEvent(@"select-place",@{@"id":pid});
+}
 - (void)category:(UIButton*)b{DMEvent(@"category",@{@"value":b.accessibilityIdentifier?:@""});}
 - (void)tab:(UIButton*)b{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@[@"explore",@"you",@"contribute"][b.tag]});}
 - (void)profile:(id)x{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@"you"});}
@@ -331,7 +380,30 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   self.model=m;
   NSDictionary*top=m[@"top_bar"]?:@{};
   NSString*q=DMStr(top[@"search_query"]);
-  if(![self.search.text isEqual:q])self.search.text=q;
+  if(!self.search.isFirstResponder && ![self.search.text isEqual:q])self.search.text=q;
+  for(UIView*v in self.resultsStack.arrangedSubviews){[self.resultsStack removeArrangedSubview:v];[v removeFromSuperview];}
+  NSArray*sres=[top[@"search_results"] isKindOfClass:NSArray.class]?top[@"search_results"]:@[];
+  BOOL showRes = q.length > 0 && ![m[@"place_sheet"][@"visible"] boolValue];
+  self.resultsScroll.hidden = !showRes;
+  if(showRes){
+    if(!sres.count){
+      [self.resultsStack addArrangedSubview:[self label:@"No matching places found." size:14 weight:UIFontWeightRegular]];
+    } else {
+      for(NSDictionary*sr in sres){
+        NSString *nm = DMStr(sr[@"name"]), *cat = DMStr(sr[@"category"]), *addr = DMStr(sr[@"address"]);
+        NSString *title = addr.length ? [NSString stringWithFormat:@"%@ — %@ · %@", nm, cat, addr] : [NSString stringWithFormat:@"%@ — %@", nm, cat];
+        UIButton *rb = [self button:title action:@selector(pickSearchResult:)];
+        rb.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        rb.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+        rb.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+        rb.backgroundColor = UIColor.clearColor;
+        rb.accessibilityIdentifier = DMStr(sr[@"id"]);
+        rb.accessibilityValue = [NSString stringWithFormat:@"%.7f,%.7f", [sr[@"lat"] doubleValue], [sr[@"lng"] doubleValue]];
+        [rb.heightAnchor constraintGreaterThanOrEqualToConstant:40].active = YES;
+        [self.resultsStack addArrangedSubview:rb];
+      }
+    }
+  }
   for(UIView*v in self.catStack.arrangedSubviews){[self.catStack removeArrangedSubview:v];[v removeFromSuperview];}
   for(NSString*n in ([top[@"categories"] isKindOfClass:NSArray.class]?top[@"categories"]:@[])){
     UIButton*b=[self button:n action:@selector(category:)];
@@ -402,7 +474,10 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 }
 - (void)closeSheet:(id)x{
   self.localSettingsOpen=NO;
-  if(DMDispatchFn){DMEvent(@"settings",@{@"value":@"close"});DMEvent(@"tab",@{@"value":@"explore"});}
+  if(DMDispatchFn){
+    if(self.selectedID.length) DMEvent(@"dismiss-place",@{});
+    else DMEvent(@"tab",@{@"value":@"explore"});
+  }
   else [self render:self.model ?: @{}];
 }
 - (void)placeAction:(UIButton*)b{

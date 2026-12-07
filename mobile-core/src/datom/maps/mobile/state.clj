@@ -32,14 +32,22 @@
       s)))
 (defn view-model [s places contributions wallet]
   (let [cat (:active_category s) q (:search_query s)
-        id-set (set (:place_ids (search/matching places [] {:query q :category cat})))
+        res (search/matching places [] {:query q :category cat})
+        matched (:places res)
         selected (catalog/by-id places (:selected_place_id s))
-        markers (into [] (comp (filter #(contains? id-set (get % "id")))
-                               (map (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")})))
-                      places)
+        markers (mapv (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")}) matched)
+        search-results (if (str/blank? q)
+                         []
+                         (mapv (fn [p] {:id (get p "id")
+                                        :name (get p "name")
+                                        :category (or (get p "category_group") (get p "category") "")
+                                        :address (or (get p "address") "")
+                                        :lat (get p "lat")
+                                        :lng (or (get p "lng") (get p "lon"))})
+                               (take 25 matched)))
         approved (if selected (contributions/read-for-place contributions (get selected "id")) [])
         ratings (keep :rating approved) n (count ratings)]
-    {:top_bar {:search_query q :view_mode (:view_mode s) :active_category cat :categories (catalog/categories places) :profile_badge (if (= "connected" (:mode wallet)) "connected" "guest")}
+    {:top_bar {:search_query q :view_mode (:view_mode s) :active_category cat :categories (catalog/categories places) :search_results search-results :profile_badge (if (= "connected" (:mode wallet)) "connected" "guest")}
      :map {:center (or (get-in s [:map :center]) (catalog/center places)) :zoom (get-in s [:map :zoom] 13) :markers markers :clusters [] :selected_place_id (:selected_place_id s)}
      :bottom_bar {:active_tab (:active_tab s)}
      :place_sheet (merge (:place_sheet s) {:place selected :rating_summary {:count n :average (when (pos? n) (/ (reduce + ratings) (double n)))}
