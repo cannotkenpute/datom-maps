@@ -16,8 +16,11 @@
   (is (= 0 (core/start places-path search-path)))
   (let [{:keys [tab query category categories results pins selected]} (event "start" {})]
     (is (= ["explore" "" "" nil] [tab query category selected]))
-    (is (= ["Food & Drink" "Shopping" "Groceries & Markets" "Health & Wellness" "Travel & Transport"]
-           (take 5 categories)))
+    ;; The web renders priority groups first, then remaining groups alphabetically.
+    (is (= ["Food & Drink" "Shopping" "Groceries & Markets" "Health & Wellness" "Travel & Transport"
+            "Arts & Entertainment" "Beauty & Personal Care" "Community & Government" "Education"
+            "Hotels & Lodging" "Other" "Parks & Recreation" "Professional & Business Services"]
+           categories))
     (is (= 80 (count results)))
     (is (= (ids (json/read-str (slurp places-path) :key-fn keyword)) (ids pins))))
   (let [matches (:results (event "search" {:query "  SÁNG KEE  "}))]
