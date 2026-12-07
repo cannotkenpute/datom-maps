@@ -13,6 +13,7 @@
 (ffi/defcfn callback-share "share_text" [:string] :void)
 (ffi/defcfn callback-photo "pick_photo" [] :void)
 (ffi/defcfn callback-location "request_location" [] :void)
+(ffi/defcfn register-handlers! "datom_mobile_register_handlers" [:pointer :pointer :pointer] :void)
 (defonce runtime (atom nil))
 (declare publish!)
 (defn initialize! [catalog-path search-path storage-dir]
@@ -68,4 +69,13 @@
 (ffi/export! "datom_mobile_get_view_model_json"
              (fn [] (ffi/string->ptr (or (datom_mobile_get_view_model_json) "{}")))
              [] :pointer)
+(defonce registered-callables (atom nil))
+(defn register-into-host! []
+  (let [init-cb (ffi/foreign-callable datom_mobile_init [:string :string :string] :int)
+        dispatch-cb (ffi/foreign-callable datom_mobile_dispatch [:string] :int)
+        snapshot-cb (ffi/foreign-callable
+                      (fn [] (ffi/string->ptr (or (datom_mobile_get_view_model_json) "{}")))
+                      [] :pointer)]
+    (reset! registered-callables [init-cb dispatch-cb snapshot-cb])
+    (register-handlers! init-cb dispatch-cb snapshot-cb)))
 (defn -main [& _] nil)
