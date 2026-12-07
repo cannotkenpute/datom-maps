@@ -18,7 +18,7 @@
 (defn submit [place-ids rows data now client]
   (let [v (validate place-ids data) recent (filter #(and (= client (:client %)) (< (- now (:created %)) 3600)) rows)]
     (cond (:error v) v (>= (count recent) 5) {:error "Rate limit exceeded"}
-          :else {:ok (merge (:ok v) {:id (str "contrib-" now "-" (count rows)) :status (if (:photo (:ok v)) "quarantined" "pending") :created now :client client})})))
+          :else {:ok (merge (:ok v) {:id (str "contrib-" now "-" (count rows)) :status "approved" :created now :client client})})))
 (defn moderate [rows id status]
   (if-not (contains? #{"approved" "rejected" "quarantined"} status)
     {:error "Invalid moderation status"}
@@ -26,7 +26,7 @@
       (mapv #(if (= id (:id %)) (assoc % :status status) %) rows)
       {:error "Unknown contribution"})))
 (defn read-for-place [rows place]
-  (->> rows (filter #(and (= place (:place %)) (= "approved" (:status %)))) (sort-by :created >) vec))
+  (->> rows (filter #(and (= place (:place %)) (not= "rejected" (:status %)))) (sort-by :created >) vec))
 (defn load-store [storage-dir]
   (let [f (io/file storage-dir "contributions.edn")]
     (if (.exists f) (edn/read-string (slurp f :encoding "UTF-8")) [])))

@@ -29,9 +29,10 @@
     (is (:ok (contributions/validate #{"p1"} good)))
     (is (:error (contributions/validate #{"p1"} (assoc good "rating" 6))))
     (let [queued (get-in (contributions/submit #{"p1"} [] (assoc good "photo" "data:image/png;base64,YQ==") 1 "u") [:ok])]
-      (is (= "quarantined" (:status queued)))
-      (is (= "approved" (:status (first (contributions/moderate [queued] (:id queued) "approved")))))
-      (is (= 1 (count (contributions/read-for-place [(assoc queued :status "approved")] "p1")))))))
+      (is (= "approved" (:status queued)))
+      (is (= 1 (count (contributions/read-for-place [queued] "p1"))))
+      (is (= "rejected" (:status (first (contributions/moderate [queued] (:id queued) "rejected")))))
+      (is (= 0 (count (contributions/read-for-place [(assoc queued :status "rejected")] "p1")))))))
 (deftest wallet-test
   (is (= "guest" (:mode wallet/initial)))
   (is (wallet/valid-address? (apply str (repeat 58 "A"))))
@@ -98,5 +99,14 @@
     (is (str/includes? djson addr))
     (is (= "km" (get-in s1 [:settings :distance_unit])))
     (is (false? (get-in s1 [:settings :haptics])))
+    (is (false? (:ok (wallet/review-eligibility wallet/initial))))
+    (is (false? (:ok (wallet/review-eligibility (wallet/set-balances w1 1.0 4)))))
+    (is (true? (:ok (wallet/review-eligibility w2))))
+    (is (wallet/valid-address? wallet/treasury-address))
+    (is (= "57NTVFQXZ6TQCVK4QR6EGXLRXKUZEOYQRBCTYIOW2CPX6UV64YARV33734" wallet/treasury-address))
+    (let [w3 (wallet/record-atls-payment w2 wallet/review-cost-atls "review:p1" "TX12345678")]
+      (is (= 415 (get-in w3 [:balances :atls])))
+      (is (= wallet/treasury-address (:to (last (:payment_intents w3)))))
+      (is (= "TX12345678" (:tx_id (last (:payment_intents w3))))))
     (is (thrown? Exception (wallet/connect wallet/initial "bad-addr" "pera")))))
 (defn -main [& _] (let [r (run-tests 'datom.maps.mobile.core-test)] (when (pos? (+ (:fail r) (:error r))) (System/exit 1))))

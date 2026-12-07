@@ -10,4 +10,6 @@
 @property(nonatomic, copy) void (^cameraHandler)(CLLocationCoordinate2D coordinate, NSInteger zoom);
 - (void)zoomBy:(NSInteger)delta;
 - (void)recenterOn:(CLLocationCoordinate2D)coordinate;
+- (void)flyToCoordinate:(CLLocationCoordinate2D)coordinate zoom:(NSInteger)zoom;
+- (void)setUserLocation:(CLLocationCoordinate2D)coordinate accuracy:(CLLocationAccuracy)accuracy;
 @end

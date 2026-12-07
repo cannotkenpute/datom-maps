@@ -49,15 +49,24 @@
                    "submit-contribution"
                    (let [draft (:contribute_sheet @state)
                          selected (:selected_place_id @state)
-                         author (or (:address @wallet) "ios-local")
-                         result (contributions/submit (into #{} (map #(get % "id") places))
-                                  @contributions
-                                  {"place" selected "rating" (:rating draft) "text" (:text draft) "photo" (:photo draft)}
-                                  (quot (System/currentTimeMillis) 1000) author)]
-                     (if-let [row (:ok result)]
-                       (do (swap! contributions conj row) (contributions/persist! storage-dir @contributions)
-                           (assoc @state :contribute_sheet (assoc draft :status "Submitted for review" :errors [])))
-                       (assoc @state :contribute_sheet (assoc draft :status nil :errors [(:error result)]))))
+                         elig (wallet/review-eligibility @wallet)]
+                     (if-not (:ok elig)
+                       (assoc @state :contribute_sheet (assoc draft :status nil :errors [(:error elig)]))
+                       (let [author (:address @wallet)
+                             result (contributions/submit (into #{} (map #(get % "id") places))
+                                      @contributions
+                                      {"place" selected "rating" (:rating draft) "text" (:text draft) "photo" (:photo draft)}
+                                      (quot (System/currentTimeMillis) 1000) author)]
+                         (if-let [row (:ok result)]
+                           (let [tx-id (get event "tx_id")
+                                 w2 (wallet/record-atls-payment @wallet wallet/review-cost-atls (str "review:" selected) tx-id)]
+                             (swap! contributions conj (cond-> (assoc row :fee_atls wallet/review-cost-atls :treasury wallet/treasury-address)
+                                                         (seq tx-id) (assoc :tx_id tx-id)))
+                             (contributions/persist! storage-dir @contributions)
+                             (reset! wallet w2)
+                             (wallet/persist! storage-dir w2)
+                             (assoc @state :contribute_sheet (assoc draft :status (if (seq tx-id) (str "Review posted (-5 ATLS · tx " (subs tx-id 0 (min 8 (count tx-id))) "...)") "Review posted (-5 ATLS)") :errors [])))
+                           (assoc @state :contribute_sheet (assoc draft :status nil :errors [(:error result)]))))))
 
                    "wallet-connect-pera"
                    (-> @state

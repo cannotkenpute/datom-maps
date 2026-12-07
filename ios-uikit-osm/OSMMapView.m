@@ -19,7 +19,13 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 @interface OSMMapView ()
 @property(nonatomic,strong) UIView *canvas;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, UIImageView *> *tiles;
+@property(nonatomic,strong) NSMutableSet<NSString *> *inFlight;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, UIButton *> *pins;
+@property(nonatomic,strong) UIView *userDot;
+@property(nonatomic,strong) UIView *userAccRing;
+@property(nonatomic) BOOL hasUserLocation;
+@property(nonatomic) CLLocationCoordinate2D userCoord;
+@property(nonatomic) CLLocationAccuracy userAccuracy;
 @property(nonatomic,strong) UILabel *attribution;
 @property(nonatomic) CGPoint panOrigin;
 @property(nonatomic) CGSize lastLayoutSize;
@@ -44,12 +50,15 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         self.canvas.clipsToBounds=NO;
         [self addSubview:self.canvas];
         self.tiles=[NSMutableDictionary new];
+        self.inFlight=[NSMutableSet new];
         self.pins=[NSMutableDictionary new];
         self.zoomLevel=2;
         self.centerCoordinate=CLLocationCoordinate2DMake(0,0);
         self.attribution=[UILabel new];
-        self.attribution.text=@"© OpenStreetMap contributors";
-        self.attribution.font=[UIFont systemFontOfSize:10];
+        self.attribution.text=@"© datom.maps";
+        self.attribution.font=[UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+        self.attribution.userInteractionEnabled=YES;
+        [self.attribution addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showAttributions:)]];
         self.attribution.textColor=UIColor.darkGrayColor;
         self.attribution.backgroundColor=[UIColor colorWithWhite:1 alpha:.82];
         self.attribution.layer.cornerRadius=4;
@@ -77,6 +86,27 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 - (void)setMarkers:(NSArray<NSDictionary *> *)markers { _markers=[markers copy] ?: @[]; [self redraw]; }
 - (void)setMapLayer:(NSString *)mapLayer { NSString *next=[@[@"standard",@"humanitarian",@"cycle"] containsObject:mapLayer] ? [mapLayer copy] : @"standard"; if([_mapLayer isEqualToString:next]) return; _mapLayer=next; [self.tiles removeAllObjects]; [self redraw]; }
 - (void)recenterOn:(CLLocationCoordinate2D)c { self.centerCoordinate=c; [self redraw]; }
+- (void)flyToCoordinate:(CLLocationCoordinate2D)c zoom:(NSInteger)z {
+    NSInteger targetZ = MIN(19, MAX(2, z));
+    BOOL zoomingIn = targetZ > self.zoomLevel;
+    [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+        self.canvas.transform = zoomingIn ? CGAffineTransformMakeScale(1.6, 1.6) : CGAffineTransformIdentity;
+        self.canvas.alpha = 0.88;
+    } completion:^(BOOL finished) {
+        self.canvas.transform = CGAffineTransformIdentity;
+        self.canvas.alpha = 1.0;
+        self.centerCoordinate = c;
+        self.zoomLevel = targetZ;
+        [self redraw];
+        if (self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
+    }];
+}
+- (void)setUserLocation:(CLLocationCoordinate2D)c accuracy:(CLLocationAccuracy)acc {
+    self.hasUserLocation = YES;
+    self.userCoord = c;
+    self.userAccuracy = MAX(10.0, acc);
+    [self redraw];
+}
 - (void)zoomBy:(NSInteger)d {
     NSInteger next = MIN(19, MAX(2, self.zoomLevel + d));
     if (next == self.zoomLevel) return;
@@ -110,32 +140,55 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 - (void)panned:(UIPanGestureRecognizer *)g {
     CGPoint t = [g translationInView:self];
     if (g.state == UIGestureRecognizerStateBegan) {
+        [self.canvas.layer removeAllAnimations];
+        self.canvas.transform = CGAffineTransformIdentity;
         self.panOrigin = OSMProject(self.centerCoordinate, self.zoomLevel);
     } else if (g.state == UIGestureRecognizerStateChanged) {
         self.canvas.transform = CGAffineTransformMakeTranslation(t.x, t.y);
     } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
-        double n = pow(2, self.zoomLevel), x = self.panOrigin.x - t.x, y = self.panOrigin.y - t.y;
+        CGPoint v = [g velocityInView:self];
+        CGFloat dx = t.x + MAX(-180.0, MIN(180.0, v.x * 0.14));
+        CGFloat dy = t.y + MAX(-180.0, MIN(180.0, v.y * 0.14));
+        double n = pow(2, self.zoomLevel), x = self.panOrigin.x - dx, y = self.panOrigin.y - dy;
         double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
         double merc = M_PI * (1.0 - 2.0 * y / (OSMTileSize * n));
         double lat = atan(sinh(merc)) * 180.0 / M_PI;
-        self.canvas.transform = CGAffineTransformIdentity;
-        self.centerCoordinate = CLLocationCoordinate2DMake(lat, lon);
-        [self redraw];
-        if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
+        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+            self.canvas.transform = CGAffineTransformMakeTranslation(dx, dy);
+        } completion:^(BOOL finished) {
+            self.canvas.transform = CGAffineTransformIdentity;
+            self.centerCoordinate = CLLocationCoordinate2DMake(lat, lon);
+            [self redraw];
+            if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
+        }];
     }
 }
 - (void)requestTileZ:(NSInteger)z x:(NSInteger)x y:(NSInteger)y image:(UIImageView *)view {
-    NSInteger n=1<<z; x=((x%n)+n)%n; if(y<0||y>=n)return; NSString *key=[NSString stringWithFormat:@"%@/%ld/%ld/%ld",self.mapLayer ?: @"standard",(long)z,(long)x,(long)y]; UIImage *cached=[OSMTileCache objectForKey:key]; if(cached){view.image=cached;return;}
-    NSString *base=[(self.mapLayer ?: @"standard") isEqual:@"humanitarian"]?@"https://tile.openstreetmap.fr/hot":([(self.mapLayer ?: @"standard") isEqual:@"cycle"]?@"https://tile.openstreetmap.fr/cycle":@"https://tile.openstreetmap.org"); NSURL *url=[NSURL URLWithString:[NSString stringWithFormat:@"%@/%ld/%ld/%ld.png",base,(long)z,(long)x,(long)y]]; NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:url]; [req setValue:@"DatomMaps/1.0 (iOS; UIKit OSM renderer)" forHTTPHeaderField:@"User-Agent"];
+    if (view.image != nil) return;
+    NSInteger n=1<<z; x=((x%n)+n)%n; if(y<0||y>=n)return;
+    NSString *key=[NSString stringWithFormat:@"%@/%ld/%ld/%ld",self.mapLayer ?: @"standard",(long)z,(long)x,(long)y];
+    UIImage *cached=[OSMTileCache objectForKey:key];
+    if(cached){view.image=cached;return;}
+    if([self.inFlight containsObject:key]) return;
+    [self.inFlight addObject:key];
+    NSString *base=[(self.mapLayer ?: @"standard") isEqual:@"humanitarian"]?@"https://tile.openstreetmap.fr/hot":([(self.mapLayer ?: @"standard") isEqual:@"cycle"]?@"https://tile.openstreetmap.fr/cycle":@"https://tile.openstreetmap.org");
+    NSURL *url=[NSURL URLWithString:[NSString stringWithFormat:@"%@/%ld/%ld/%ld.png",base,(long)z,(long)x,(long)y]];
+    NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:url];
+    [req setValue:@"DatomMaps/1.0 (iOS; UIKit OSM renderer)" forHTTPHeaderField:@"User-Agent"];
     [[OSMSession dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
         NSHTTPURLResponse *hr = [r isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)r : nil;
-        if (e) { datom_mobile_log([NSString stringWithFormat:@"osm tile %@ err: %@", key, e.localizedDescription].UTF8String); return; }
-        if (hr && hr.statusCode != 200) { datom_mobile_log([NSString stringWithFormat:@"osm tile %@ http %ld", key, (long)hr.statusCode].UTF8String); return; }
-        if (!d.length) return;
-        UIImage *im=[UIImage imageWithData:d];
-        if (!im) { datom_mobile_log([NSString stringWithFormat:@"osm tile %@ invalid image (%lu bytes)", key, (unsigned long)d.length].UTF8String); return; }
-        [OSMTileCache setObject:im forKey:key];
-        dispatch_async(dispatch_get_main_queue(),^{ if([view.superview isEqual:self.canvas])view.image=im; });
+        UIImage *ready = nil;
+        if (!e && (!hr || hr.statusCode == 200) && d.length) {
+            UIImage *im = [UIImage imageWithData:d];
+            if (im) {
+                ready = [im imageByPreparingForDisplay] ?: im;
+                [OSMTileCache setObject:ready forKey:key];
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(),^{
+            [self.inFlight removeObject:key];
+            if(ready && [view.superview isEqual:self.canvas]) view.image = ready;
+        });
     }] resume];
 }
 - (void)redraw {
@@ -177,7 +230,47 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         b.accessibilityValue=[NSString stringWithFormat:@"%.8f,%.8f",coord.x,coord.y];
     }
     for(NSString *k in self.pins.allKeys.copy)if(![keepPins containsObject:k]){[self.pins[k] removeFromSuperview];[self.pins removeObjectForKey:k];}
-    self.attribution.frame=CGRectMake(7,self.bounds.size.height-22,190,16);[self bringSubviewToFront:self.attribution];
+    if(self.hasUserLocation){
+        CGPoint up = OSMProject(self.userCoord, self.zoomLevel);
+        CGPoint us = CGPointMake(up.x - center.x + w/2, up.y - center.y + h/2);
+        double metersPerPx = 156543.03392 * cos(self.userCoord.latitude * M_PI / 180.0) / pow(2.0, self.zoomLevel);
+        CGFloat ringR = MAX(18.0, MIN(90.0, self.userAccuracy / MAX(0.1, metersPerPx)));
+        if(!self.userAccRing){
+            self.userAccRing = [UIView new];
+            self.userAccRing.userInteractionEnabled = NO;
+            self.userAccRing.backgroundColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.16];
+            self.userAccRing.layer.borderColor = [UIColor.systemBlueColor colorWithAlphaComponent:0.45].CGColor;
+            self.userAccRing.layer.borderWidth = 1.0;
+            [self.canvas addSubview:self.userAccRing];
+        }
+        self.userAccRing.frame = CGRectMake(us.x - ringR, us.y - ringR, ringR*2, ringR*2);
+        self.userAccRing.layer.cornerRadius = ringR;
+        if(!self.userDot){
+            self.userDot = [UIView new];
+            self.userDot.userInteractionEnabled = NO;
+            self.userDot.backgroundColor = UIColor.systemBlueColor;
+            self.userDot.layer.borderColor = UIColor.whiteColor.CGColor;
+            self.userDot.layer.borderWidth = 3.0;
+            self.userDot.layer.cornerRadius = 9.0;
+            self.userDot.layer.shadowOpacity = 0.3;
+            self.userDot.layer.shadowRadius = 4;
+            [self.canvas addSubview:self.userDot];
+        }
+        self.userDot.frame = CGRectMake(us.x - 9, us.y - 9, 18, 18);
+        [self.canvas bringSubviewToFront:self.userAccRing];
+        [self.canvas bringSubviewToFront:self.userDot];
+    }
+    self.attribution.frame=CGRectMake(7,self.bounds.size.height-22,86,16);[self bringSubviewToFront:self.attribution];
+}
+- (void)showAttributions:(id)sender {
+    UIViewController *vc = self.window.rootViewController;
+    while (vc.presentedViewController) vc = vc.presentedViewController;
+    if (!vc) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Data & Map Attributions"
+        message:@"© datom.maps\n\n• Overture Maps Foundation\n• © OpenStreetMap contributors (ODbL)\n• Other public data sources"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [vc presentViewController:a animated:YES completion:nil];
 }
 - (void)pinTapped:(UIButton *)b { if([b.accessibilityIdentifier hasPrefix:@"cluster:"]){NSArray *c=[b.accessibilityValue componentsSeparatedByString:@","];if(c.count==2){self.centerCoordinate=CLLocationCoordinate2DMake([c[0] doubleValue],[c[1] doubleValue]);[self zoomBy:1];}return;} if(self.selectionHandler)self.selectionHandler(b.accessibilityIdentifier); }
 @end

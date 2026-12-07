@@ -780,16 +780,42 @@ DM_EXPORT void request_location(void){
   DMLog(@"copied %lu chars of debug logs to clipboard", (unsigned long)logs.length);
   if(self.logCopyStatus) self.logCopyStatus.text = [NSString stringWithFormat:@"Copied %lu chars to clipboard.", (unsigned long)logs.length];
 }
-- (void)zoomIn:(id)x{[self.map zoomBy:1];}
-- (void)zoomOut:(id)x{[self.map zoomBy:-1];}
-- (void)recenter:(id)x{DMEvent(@"request-location",@{});}
+- (void)zoomIn:(id)x{[self hapticTap];[self.map zoomBy:1];}
+- (void)zoomOut:(id)x{[self hapticTap];[self.map zoomBy:-1];}
+- (void)triggerLocationRequest{
+  if(!self.location){
+    self.location=[CLLocationManager new];
+    self.location.delegate=self;
+    self.location.desiredAccuracy=kCLLocationAccuracyBest;
+    self.location.distanceFilter=kCLDistanceFilterNone;
+  }
+  CLAuthorizationStatus st=self.location.authorizationStatus;
+  DMLog(@"triggerLocationRequest auth=%d", (int)st);
+  if(st==kCLAuthorizationStatusNotDetermined){
+    [self.location requestWhenInUseAuthorization];
+  } else if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
+    [self.location startUpdatingLocation];
+    [self.location requestLocation];
+  } else {
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Location Permission Needed" message:@"Enable Location Access in Settings so Datom Maps can zoom to your exact area." preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Open Settings" style:UIAlertActionStyleDefault handler:^(UIAlertAction *act){
+      [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [(self.presentedViewController ?: self) presentViewController:a animated:YES completion:nil];
+  }
+}
+- (void)recenter:(id)x{
+  [self hapticTap];
+  [self triggerLocationRequest];
+}
 - (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{
   if(!a.count)return;
   CLLocation *loc = a.lastObject;
   DMLog(@"location update %.5f,%.5f acc=%.1fm", loc.coordinate.latitude, loc.coordinate.longitude, loc.horizontalAccuracy);
-  if(loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 100) [m stopUpdatingLocation];
-  if(self.map.zoomLevel < 15) self.map.zoomLevel = 16;
-  [self.map recenterOn:loc.coordinate];
+  if(loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 65) [m stopUpdatingLocation];
+  [self.map setUserLocation:loc.coordinate accuracy:loc.horizontalAccuracy];
+  [self.map flyToCoordinate:loc.coordinate zoom:MAX(17, self.map.zoomLevel)];
   [self syncCameraNow];
 }
 - (void)locationManager:(CLLocationManager*)m didFailWithError:(NSError*)e{DMLog(@"location error: %@", e.localizedDescription);}

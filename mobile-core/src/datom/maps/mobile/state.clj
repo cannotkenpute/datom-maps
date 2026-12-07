@@ -17,11 +17,15 @@
     (case type
       "search" (assoc s :search_query (or value ""))
       "search-submit" (remember (assoc s :search_query (or value (:search_query s) "")) value)
-      "sync-places" (let [incoming (get event "places")]
+      "sync-places" (let [incoming (get event "places")
+                          lat (get event "lat") lng (get event "lng") zoom (get event "zoom")
+                          s1 (if (and (number? lat) (number? lng) (number? zoom))
+                               (assoc s :map {:center {:lat lat :lng lng} :zoom (max 1 (min 22 zoom))})
+                               s)]
                       (if (and (vector? incoming) (every? #(and (map? %) (string? (get % "id"))) incoming)
                                (seq incoming))
-                        (assoc s :synced_places (->> (concat (or (:synced_places s) places) incoming)
-                                                     (reduce (fn [m p] (assoc m (get p "id") p)) {}) vals vec)) s))
+                        (assoc s1 :synced_places (->> (concat (or (:synced_places s1) places) incoming)
+                                                      (reduce (fn [m p] (assoc m (get p "id") p)) {}) vals vec)) s1))
       "clear-recents" (assoc s :recent_searches [])
       "map-camera" (let [lat (get event "lat") lng (get event "lng") zoom (get event "zoom")]
                      (if (and (number? lat) (number? lng) (number? zoom))
@@ -87,7 +91,19 @@
                                 matched)]
                        (mapv (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")}) ms))
         markers near-markers
-        search-results (if (str/blank? q) [] (mapv (fn [p] {:id (get p "id") :name (get p "name") :category (or (get p "category_group") (get p "category") "") :address (or (get p "address") "") :lat (get p "lat") :lng (or (get p "lng") (get p "lon"))}) (take 25 matched)))
+        zoom (get-in s [:map :zoom] 13)
+        area-matched (if (and (number? zoom) (>= zoom 4) (number? (:lat center)) (number? (:lng center)))
+                       (let [max-m (if (>= zoom 11) 25000.0 80000.0)]
+                         (->> matched
+                              (keep (fn [p]
+                                      (let [la (get p "lat") lo (or (get p "lng") (get p "lon"))]
+                                        (when (and (number? la) (number? lo))
+                                          (let [dm (distance-m center {:lat la :lng lo})]
+                                            (when (<= dm max-m) [dm p]))))))
+                              (sort-by first)
+                              (map second)))
+                       matched)
+        search-results (if (str/blank? q) [] (mapv (fn [p] {:id (get p "id") :name (get p "name") :category (or (get p "category_group") (get p "category") "") :address (or (get p "address") "") :lat (get p "lat") :lng (or (get p "lng") (get p "lon"))}) (take 25 area-matched)))
         d (when (and selected (number? (get selected "lat")) (number? (or (get selected "lng") (get selected "lon")))) (distance-m center {:lat (get selected "lat") :lng (or (get selected "lng") (get selected "lon"))}))
         approved (if selected (contributions/read-for-place contributions (get selected "id")) [])
         ratings (keep :rating approved) n (count ratings)

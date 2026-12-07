@@ -5,8 +5,10 @@
             [clojure.data.json :as json]))
 
 (def atls-asset-id 3804567837)
+(def review-cost-atls 5)
+(def treasury-address "57NTVFQXZ6TQCVK4QR6EGXLRXKUZEOYQRBCTYIOW2CPX6UV64YARV33734")
 
-(def initial {:mode "guest" :address nil :method nil :profile {:name "" :avatar nil} :balances {:algo nil :atls nil :atls_asset_id atls-asset-id} :session nil :payment_intents []})
+(def initial {:mode "guest" :address nil :method nil :profile {:name "" :avatar nil} :balances {:algo nil :atls nil :atls_asset_id atls-asset-id} :treasury_address treasury-address :session nil :payment_intents []})
 
 (defn valid-address? [s]
   (and (string? s) (boolean (re-matches #"[A-Z2-7]{58}" (str/trim s)))))
@@ -30,6 +32,31 @@
 
 (defn set-balances [state algo atls]
   (assoc state :balances {:algo algo :atls atls :atls_asset_id atls-asset-id}))
+
+(defn review-eligibility [state]
+  (let [connected (and (= "connected" (:mode state)) (valid-address? (:address state)))
+        atls (get-in state [:balances :atls])]
+    (cond
+      (not connected) {:ok false :error "Connect Pera Wallet to post a review (5 ATLS)."}
+      (not (number? atls)) {:ok false :error "Refresh ATLS balance first (5 ATLS required)."}
+      (< (long atls) review-cost-atls) {:ok false :error (str "Insufficient ATLS balance: " (long atls) " ATLS (5 ATLS required).")}
+      :else {:ok true})))
+
+(defn deduct-atls [state amount]
+  (update-in state [:balances :atls] (fn [cur] (max 0 (- (long (or cur 0)) (long amount))))))
+
+(defn record-atls-payment [state amount note tx-id]
+  (let [entry {:to treasury-address
+               :asset_id atls-asset-id
+               :amount (long amount)
+               :note (or note "")
+               :tx_id tx-id
+               :status (if (seq tx-id) "submitted" "recorded")
+               :at (quot (System/currentTimeMillis) 1000)}]
+    (-> state
+        (assoc :treasury_address treasury-address)
+        (deduct-atls amount)
+        (update :payment_intents (fn [xs] (conj (vec (or xs [])) entry))))))
 
 (defn disconnect [_state]
   initial)
