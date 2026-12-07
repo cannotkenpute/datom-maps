@@ -197,9 +197,12 @@ function render(){
     document.getElementById('sBody').innerHTML = `<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:'open-directions',id:'${ps.place.id}'})\">Directions</button><button class=\"chip\" onclick=\"dispatch({type:'share',id:'${ps.place.id}'})\">Share</button><button class=\"chip\" onclick=\"dispatch({type:'toggle-save',id:'${ps.place.id}'})\">${ps.saved ? 'Saved' : 'Save'}</button>${ps.place.phone ? `<button class=\"chip\" onclick=\"dispatch({type:'open-contact',id:'${ps.place.id}',value:'phone'})\">Call</button>` : ''}${ps.place.website ? `<button class=\"chip\" onclick=\"dispatch({type:'open-contact',id:'${ps.place.id}',value:'website'})\">Website</button>` : ''}</div><div class=\"muted\">${Math.round(ps.distance_meters || 0)} m · ${ps.walk_minutes || 0} min walk · ${ps.drive_minutes || 0} min drive</div>`;
   } else if (ys.visible) {
     sh.classList.add('open');
-    document.getElementById('sTitle').textContent = 'You & Wallet';
-    document.getElementById('sSub').textContent = 'Powered by shared mobile-core Jolt state';
-    document.getElementById('sBody').innerHTML = '<div class=\"muted\">Guest mode active.</div><h3>Saved Places</h3>' + ((ys.saved_places||[]).map(p => `<div class=\"card\">${p.name}</div>`).join('') || '<div class=\"muted\">No saved places yet.</div>') + '<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
+    const w = ys.wallet || {};
+    const connected = w.mode === 'connected' && w.address;
+    const errs = (ys.validation_errors || []).map(e => `<div style=\"color:#d93025;font-size:13px;margin-top:4px\">${e}</div>`).join('');
+    document.getElementById('sTitle').textContent = 'You & Pera Wallet';
+    document.getElementById('sSub').textContent = connected ? `Connected: ${w.address.slice(0,8)}...${w.address.slice(-6)}` : 'Guest mode';
+    document.getElementById('sBody').innerHTML = `${errs}<div class=\"actions\">${connected ? `<button class=\"chip\" onclick=\"dispatch({type:'wallet-disconnect'})\">Disconnect Wallet</button>` : `<button class=\"chip\" onclick=\"connectAlgoPrompt()\">Connect Pera / Algorand Address</button>`}<button class=\"chip\" onclick=\"editNamePrompt()\">Edit Name</button><button class=\"chip\" onclick=\"dispatch({type:'export-user-data'})\">Export Datoms</button><button class=\"chip\" onclick=\"dispatch({type:'clear-user-data'})\">Clear Data</button></div><h3>Saved Places</h3>` + ((ys.saved_places||[]).map(p => `<div class=\"card\">${p.name}</div>`).join('') || '<div class=\"muted\">No saved places yet.</div>') + '<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
   } else if (cs.visible) {
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'Contribute';
@@ -208,6 +211,14 @@ function render(){
   } else {
     sh.classList.remove('open');
   }
+}
+function connectAlgoPrompt(){
+  const a = prompt('Paste 58-character Pera / Algorand address:');
+  if(a !== null) dispatch({type:'wallet-connect-address', address:a.trim(), method:'pera'});
+}
+function editNamePrompt(){
+  const n = prompt('Display name:');
+  if(n !== null) dispatch({type:'profile-update', name:n});
 }
 function pickSearch(id, lat, lng){
   document.getElementById('searchDrop').style.display = 'none';

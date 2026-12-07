@@ -74,7 +74,7 @@
      :map {:center center :zoom (get-in s [:map :zoom] 13) :markers markers :clusters [] :selected_place_id (:selected_place_id s) :layer (:map_layer s)}
      :bottom_bar {:active_tab (:active_tab s)}
      :place_sheet (merge (:place_sheet s) {:place selected :saved (boolean (and selected (some #{(get selected "id")} (:saved_ids s)))) :distance_meters d :walk_minutes (when d (long (Math/ceil (/ d 80.0)))) :drive_minutes (when d (long (Math/ceil (/ d 500.0)))) :rating_summary {:count n :average (when (pos? n) (/ (reduce + ratings) (double n)))} :actions {:directions (boolean selected) :share (boolean selected) :save (boolean selected) :contribute true :phone (boolean (seq (get selected "phone"))) :website (boolean (seq (get selected "website")))} :contributions approved})
-     :you_sheet (merge (:you_sheet s) {:wallet wallet :saved_ids (:saved_ids s) :saved_places saved :validation_errors []})
+     :you_sheet (merge {:validation_errors []} (:you_sheet s) {:wallet wallet :saved_ids (:saved_ids s) :saved_places saved :user_stats {:saved (count (:saved_ids s)) :recent (count (:recent_searches s)) :contributions (count contributions)}})
      :settings_sheet (or (:settings_sheet s) {:visible false})
      :contribute_sheet (dissoc (:contribute_sheet s) :photo) :effects (:effects s)}))
 (defn view-model-json [s places contributions wallet] (json/write-str (view-model s places contributions wallet)))

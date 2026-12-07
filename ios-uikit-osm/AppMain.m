@@ -493,8 +493,35 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     if(!rows.count)[self.sheetStack addArrangedSubview:[self label:@"Be the first to contribute." size:14 weight:UIFontWeightRegular]];
     for(NSDictionary*x in rows)[self.sheetStack addArrangedSubview:[self label:DMStr(x[@"text"]) size:14 weight:UIFontWeightRegular]];
   } else if(you){
-    [self.sheetStack addArrangedSubview:[self label:@"You" size:24 weight:UIFontWeightBold]];
-    [self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Account · %@\nWallet and account settings",DMStr(ys[@"wallet"][@"mode"])] size:16 weight:UIFontWeightRegular]];
+    NSDictionary *w = [ys[@"wallet"] isKindOfClass:NSDictionary.class] ? ys[@"wallet"] : @{};
+    NSString *mode = DMStr(w[@"mode"]);
+    NSString *addr = DMStr(w[@"address"]);
+    NSString *pname = [w[@"profile"] isKindOfClass:NSDictionary.class] ? DMStr(w[@"profile"][@"name"]) : @"";
+    BOOL connected = [mode isEqual:@"connected"] && addr.length > 0;
+    [self.sheetStack addArrangedSubview:[self label:@"You & Pera Wallet" size:24 weight:UIFontWeightBold]];
+    NSString *acctText = connected
+      ? [NSString stringWithFormat:@"Connected via Pera / Algorand\n%@\nDisplay name: %@", addr, pname.length ? pname : @"(not set)"]
+      : [NSString stringWithFormat:@"Guest mode\nDisplay name: %@", pname.length ? pname : @"(not set)"];
+    [self.sheetStack addArrangedSubview:[self label:acctText size:14 weight:UIFontWeightRegular]];
+    NSArray *verrs = [ys[@"validation_errors"] isKindOfClass:NSArray.class] ? ys[@"validation_errors"] : @[];
+    for(id err in verrs){
+      UILabel *el = [self label:DMStr(err) size:13 weight:UIFontWeightMedium];
+      el.textColor = UIColor.systemRedColor;
+      [self.sheetStack addArrangedSubview:el];
+    }
+    if(connected){
+      [self.sheetStack addArrangedSubview:[self button:@"Disconnect Wallet" action:@selector(walletDisconnect:)]];
+    } else {
+      UIButton *peraBtn = [self button:@"Connect Pera Algo Wallet" action:@selector(walletConnectPera:)];
+      peraBtn.backgroundColor = UIColor.systemYellowColor;
+      [self.sheetStack addArrangedSubview:peraBtn];
+      [self.sheetStack addArrangedSubview:[self button:@"Enter Algorand Address" action:@selector(walletEnterAddress:)]];
+    }
+    [self.sheetStack addArrangedSubview:[self button:@"Edit Display Name" action:@selector(walletEditName:)]];
+    NSDictionary *stats = [ys[@"user_stats"] isKindOfClass:NSDictionary.class] ? ys[@"user_stats"] : @{};
+    [self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Your Data · %@ saved · %@ recent · %@ contributions", stats[@"saved"]?:@0, stats[@"recent"]?:@0, stats[@"contributions"]?:@0] size:13 weight:UIFontWeightMedium]];
+    [self.sheetStack addArrangedSubview:[self button:@"Export My Datoms (d5)" action:@selector(exportUserDatoms:)]];
+    [self.sheetStack addArrangedSubview:[self button:@"Clear My Local Data" action:@selector(clearUserData:)]];
     [self.sheetStack addArrangedSubview:[self label:@"Saved Places" size:20 weight:UIFontWeightBold]];
     NSArray *saved=ys[@"saved_places"]?:@[];
     if(!saved.count)[self.sheetStack addArrangedSubview:[self label:@"No saved places yet." size:14 weight:UIFontWeightRegular]];
@@ -527,6 +554,34 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   else if([t isEqual:@"Save"]||[t isEqual:@"Saved"]){
     DMEvent(@"toggle-save",@{@"id":self.selectedID?:@""});
   }
+}
+- (void)walletConnectPera:(id)x{DMEvent(@"wallet-connect-pera",@{});}
+- (void)walletDisconnect:(id)x{DMEvent(@"wallet-disconnect",@{});}
+- (void)exportUserDatoms:(id)x{DMEvent(@"export-user-data",@{});}
+- (void)walletEnterAddress:(id)x{
+  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Connect Algorand Wallet" message:@"Paste your 58-character Pera / Algorand address" preferredStyle:UIAlertControllerStyleAlert];
+  [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=@"58-char Algorand address";f.autocapitalizationType=UITextAutocapitalizationTypeAllCharacters;}];
+  [a addAction:[UIAlertAction actionWithTitle:@"Connect" style:UIAlertActionStyleDefault handler:^(UIAlertAction *act){
+    NSString *addr = a.textFields.firstObject.text ?: @"";
+    DMEvent(@"wallet-connect-address",@{@"address":addr,@"method":@"pera"});
+  }]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:a animated:YES completion:nil];
+}
+- (void)walletEditName:(id)x{
+  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Display Name" message:nil preferredStyle:UIAlertControllerStyleAlert];
+  [a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=@"Your name"; }];
+  [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *act){
+    DMEvent(@"profile-update",@{@"name":a.textFields.firstObject.text?:@""});
+  }]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:a animated:YES completion:nil];
+}
+- (void)clearUserData:(id)x{
+  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Clear Local User Data?" message:@"Removes saved places, recent searches, contributions, and disconnects wallet." preferredStyle:UIAlertControllerStyleAlert];
+  [a addAction:[UIAlertAction actionWithTitle:@"Clear" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *act){DMEvent(@"clear-user-data",@{});}]];
+  [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:a animated:YES completion:nil];
 }
 - (void)contributeRadius:(UIButton*)b{
   NSInteger miles = [(b.currentTitle ?: @"") containsString:@"100"] ? 100 : 50;
@@ -583,7 +638,17 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   }
   return YES;
 }
-- (BOOL)application:(UIApplication*)app openURL:(NSURL*)url options:(NSDictionary*)opts{if([url.scheme isEqual:@"datom-maps"]){NSString*p=url.host.length?[@"/maps" stringByAppendingString:url.path?:@""]:url.path?:@"";DMEvent(@"deep-link",@{@"value":p});}return YES;}
+- (BOOL)application:(UIApplication*)app openURL:(NSURL*)url options:(NSDictionary*)opts{
+  if([url.scheme isEqual:@"datom-maps"]){
+    NSURLComponents *c=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+    for(NSURLQueryItem *qi in c.queryItems){
+      if([qi.name isEqual:@"address"]&&qi.value.length){DMEvent(@"wallet-connect-address",@{@"address":qi.value,@"method":@"pera"});return YES;}
+    }
+    NSString*p=url.host.length?[@"/maps" stringByAppendingString:url.path?:@""]:url.path?:@"";
+    DMEvent(@"deep-link",@{@"value":p});
+  }
+  return YES;
+}
 - (BOOL)application:(UIApplication*)app continueUserActivity:(NSUserActivity*)activity restorationHandler:(void(^)(NSArray<id<UIUserActivityRestoring>>*))handler{if(activity.webpageURL)DMEvent(@"deep-link",@{@"value":activity.webpageURL.absoluteString});return YES;}
 @end
 

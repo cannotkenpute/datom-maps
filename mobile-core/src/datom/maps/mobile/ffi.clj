@@ -39,17 +39,65 @@
   (try
     (if-let [{:keys [places state contributions wallet storage-dir]} @runtime]
       (let [event (json/read-str event-json)
-            next (if (= "submit-contribution" (get event "type"))
+            etype (get event "type")
+            next (case etype
+                   "submit-contribution"
                    (let [draft (:contribute_sheet @state)
                          selected (:selected_place_id @state)
+                         author (or (:address @wallet) "ios-local")
                          result (contributions/submit (into #{} (map #(get % "id") places))
                                   @contributions
                                   {"place" selected "rating" (:rating draft) "text" (:text draft) "photo" (:photo draft)}
-                                  (quot (System/currentTimeMillis) 1000) "ios-local")]
+                                  (quot (System/currentTimeMillis) 1000) author)]
                      (if-let [row (:ok result)]
                        (do (swap! contributions conj row) (contributions/persist! storage-dir @contributions)
                            (assoc @state :contribute_sheet (assoc draft :status "Submitted for review" :errors [])))
                        (assoc @state :contribute_sheet (assoc draft :status nil :errors [(:error result)]))))
+
+                   "wallet-connect-pera"
+                   (-> @state
+                       (assoc-in [:you_sheet :validation_errors] [])
+                       (update :effects conj [:open-url "perawallet://"]))
+
+                   "wallet-connect-address"
+                   (try
+                     (let [addr (or (get event "address") (get event "value"))
+                           w2 (wallet/connect @wallet addr (or (get event "method") "pera"))]
+                       (reset! wallet w2)
+                       (wallet/persist! storage-dir w2)
+                       (assoc-in @state [:you_sheet :validation_errors] []))
+                     (catch Exception e
+                       (assoc-in @state [:you_sheet :validation_errors] [(.getMessage e)])))
+
+                   "wallet-disconnect"
+                   (do (reset! wallet wallet/initial)
+                       (wallet/persist! storage-dir wallet/initial)
+                       (assoc-in @state [:you_sheet :validation_errors] []))
+
+                   "profile-update"
+                   (try
+                     (let [w2 (wallet/update-profile @wallet (or (get event "name") (get event "value")))]
+                       (reset! wallet w2)
+                       (wallet/persist! storage-dir w2)
+                       (assoc-in @state [:you_sheet :validation_errors] []))
+                     (catch Exception e
+                       (assoc-in @state [:you_sheet :validation_errors] [(.getMessage e)])))
+
+                   "export-user-data"
+                   (let [payload (wallet/user-datoms-json @wallet (:saved_ids @state) (:recent_searches @state) @contributions)]
+                     (update @state :effects conj [:share-text payload]))
+
+                   "clear-user-data"
+                   (do (reset! wallet wallet/initial)
+                       (reset! contributions [])
+                       (wallet/persist! storage-dir wallet/initial)
+                       (contributions/persist! storage-dir [])
+                       (spit (io/file storage-dir "saved.edn") "[]")
+                       (spit (io/file storage-dir "recents.edn") "[]")
+                       (-> @state
+                           (assoc :saved_ids [] :recent_searches [])
+                           (assoc-in [:you_sheet :validation_errors] [])))
+
                    (state/reduce-state @state event places))]
         (when (not= (:saved_ids @state) (:saved_ids next))
           (spit (io/file storage-dir "saved.edn") (pr-str (vec (:saved_ids next)))))
