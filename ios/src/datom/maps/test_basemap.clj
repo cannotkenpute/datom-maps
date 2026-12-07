@@ -33,4 +33,11 @@
     (assert (nil? (basemap/tile-retry-policy config 1 404 false)))  ; permanent 4xx
     (assert (nil? (basemap/tile-retry-policy config 0 503 false)))  ; non-positive attempt
     (assert (nil? (basemap/tile-retry-policy config 1 nil false)))  ; unknown status
+    ;; A server-provided status at the edge of HTTP 5xx remains transient;
+    ;; the retry budget is controlled solely by the configured attempt count.
+    (assert (= {:retry? true :delay-ms 1000}
+               (basemap/tile-retry-policy (assoc config :tile-retry-count 3) 3 599 false)))
+    (assert (false? (basemap/retryable-failure? 600 false)))
+    (assert (nil? (basemap/tile-retry-policy (assoc config :tile-retry-count 0)
+                                             1 503 false)))
     (println "Native basemap configuration and tile retry policy verified")))
