@@ -59,6 +59,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
     <div id=\"pills\" class=\"pills\"></div>
   </div>
   <div id=\"map\"></div>
+  <button id=\"locBtn\" class=\"profile-btn\" style=\"position:absolute;right:12px;bottom:76px;z-index:500;background:#fff;color:#0b57d0\" title=\"My Location\">&#9678;</button>
   <div id=\"searchDrop\" style=\"position:absolute;top:110px;left:12px;right:12px;max-height:260px;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 4px 18px rgba(32,33,36,.22);z-index:550;display:none\"></div>
   <div id=\"list\" class=\"list-pane\"></div>
   <div id=\"sheet\" class=\"sheet\">
@@ -224,6 +225,22 @@ async function contributeRadius(miles){
     if(el) el.textContent = 'Error: ' + err.message;
   }
 }
+let userDot = null;
+function requestBrowserLocation(){
+  if(!navigator.geolocation){ logMsg('geolocation unsupported'); return; }
+  logMsg('requesting browser geolocation...');
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    logMsg(`geolocation -> ${lat.toFixed(5)},${lng.toFixed(5)}`);
+    map.setView([lat, lng], 15);
+    if(userDot) userDot.remove();
+    userDot = L.circleMarker([lat, lng], {radius:8, color:'#fff', fillColor:'#1a73e8', fillOpacity:1, weight:3}).addTo(map);
+    scheduleGlobal();
+  }, err => {
+    logMsg('geolocation denied/error: ' + err.message);
+  }, {enableHighAccuracy:true, timeout:10000});
+}
+document.getElementById('locBtn').onclick = requestBrowserLocation;
 document.getElementById('q').addEventListener('input', e => {dispatch({type:'search', value:e.target.value}); scheduleGlobal();});
 document.getElementById('q').addEventListener('keydown', e => { if(e.key === 'Enter') dispatch({type:'search-submit', value:e.target.value}); });
 document.getElementById('q').addEventListener('focus', () => render());
@@ -232,7 +249,7 @@ document.getElementById('settingsBtn').onclick = () => dispatch({type:'settings'
 document.getElementById('profileBtn').onclick = () => dispatch({type:'tab', value:'you'});
 document.getElementById('sClose').onclick = () => dispatch(vm && vm.settings_sheet && vm.settings_sheet.visible ? {type:'settings', value:'close'} : (vm && vm.bottom_bar && vm.bottom_bar.active_tab !== 'explore' ? {type:'tab', value:'explore'} : {type:'dismiss-place'}));
 document.querySelectorAll('.nav button').forEach(b => b.onclick = () => dispatch({type:'tab', value:b.dataset.tab}));
-boot().then(scheduleGlobal);
+boot().then(() => { scheduleGlobal(); requestBrowserLocation(); });
 </script>
 </body>
 </html>")
