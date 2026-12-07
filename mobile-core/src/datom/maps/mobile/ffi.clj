@@ -1,5 +1,5 @@
 (ns datom.maps.mobile.ffi
-  (:require [clojure.data.json :as json] [clojure.java.io :as io]
+  (:require [clojure.data.json :as json] [clojure.java.io :as io] [clojure.edn :as edn]
             [datom.maps.mobile.catalog :as catalog]
             [datom.maps.mobile.state :as state]
             [datom.maps.mobile.search :as search]
@@ -23,7 +23,12 @@
         wfile (io/file storage-dir "wallet.edn")
         cs (if (.exists cfile) (contributions/load-store storage-dir) [])
         w (wallet/load-store storage-dir)
-        s (atom state/initial)]
+        saved-file (io/file storage-dir "saved.edn")
+        recents-file (io/file storage-dir "recents.edn")
+        read-vec (fn [f] (try (let [v (edn/read-string (slurp f :encoding "UTF-8"))] (if (vector? v) v [])) (catch Exception _ [])))
+        initial (assoc state/initial :saved_ids (read-vec saved-file) :recent_searches (vec (take 10 (read-vec recents-file))))
+        s (atom initial)]
+    (.mkdirs (io/file storage-dir))
     (reset! runtime {:places places :search-path search-path :storage-dir storage-dir :contributions (atom cs) :wallet (atom w) :state s})
     (publish!) 0))
 (defn publish! []
@@ -46,6 +51,10 @@
                            (assoc @state :contribute_sheet (assoc draft :status "Submitted for review" :errors [])))
                        (assoc @state :contribute_sheet (assoc draft :status nil :errors [(:error result)]))))
                    (state/reduce-state @state event places))]
+        (when (not= (:saved_ids @state) (:saved_ids next))
+          (spit (io/file storage-dir "saved.edn") (pr-str (vec (:saved_ids next)))))
+        (when (not= (:recent_searches @state) (:recent_searches next))
+          (spit (io/file storage-dir "recents.edn") (pr-str (vec (:recent_searches next)))))
         (reset! state (assoc next :effects []))
         (doseq [[effect arg] (:effects next)]
           (case effect

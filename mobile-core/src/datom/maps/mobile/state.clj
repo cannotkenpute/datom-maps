@@ -2,57 +2,74 @@
   (:require [clojure.data.json :as json] [clojure.string :as str]
             [datom.maps.mobile.catalog :as catalog] [datom.maps.mobile.search :as search]
             [datom.maps.mobile.contributions :as contributions]))
-(def initial {:search_query "" :view_mode "map" :active_category "All categories" :active_tab "explore"
+(def initial {:search_query "" :recent_searches [] :saved_ids [] :open_now false :map_layer "standard"
+              :view_mode "map" :active_category "All categories" :active_tab "explore"
               :map {:center catalog/default-center :zoom 13} :selected_place_id nil
               :place_sheet {:visible false :detent "compact"} :you_sheet {:visible false}
               :settings_sheet {:visible false}
               :contribute_sheet {:visible false :errors [] :status nil :rating nil :text "" :photo nil} :effects []})
+(defn- remember [s value]
+  (let [q (str/trim (str (or value "")))]
+    (if (str/blank? q) s (update s :recent_searches #(vec (take 10 (cons q (remove #{q} %))))))))
 (defn reduce-state [s event places]
   (let [type (get event "type") value (get event "value") id (get event "id")]
     (case type
       "search" (assoc s :search_query (or value ""))
+      "search-submit" (remember (assoc s :search_query (or value (:search_query s) "")) value)
+      "clear-recents" (assoc s :recent_searches [])
       "map-camera" (let [lat (get event "lat") lng (get event "lng") zoom (get event "zoom")]
                      (if (and (number? lat) (number? lng) (number? zoom))
                        (assoc s :map {:center {:lat lat :lng lng} :zoom (max 1 (min 22 zoom))}) s))
       "view-mode" (if (contains? #{"map" "list"} value) (assoc s :view_mode value) s)
       "category" (assoc s :active_category value)
+      "open-now" (update s :open_now not)
+      "map-layer" (if (contains? #{"standard" "humanitarian" "cycle"} value) (assoc s :map_layer value) s)
       "tab" (-> s (assoc :active_tab value) (assoc :you_sheet {:visible (= value "you")}) (assoc :settings_sheet {:visible false}) (assoc :contribute_sheet {:visible (= value "contribute") :errors [] :status nil}))
       "settings" (assoc s :settings_sheet {:visible (not= value "close")} :you_sheet {:visible false} :contribute_sheet {:visible false :errors [] :status nil})
-      "select-place" (if (catalog/by-id places id) (assoc s :selected_place_id id :place_sheet {:visible true :detent "compact"}) s)
+      "select-place" (if (catalog/by-id places id) (-> s (assoc :selected_place_id id :place_sheet {:visible true :detent "compact"}) (remember (get (catalog/by-id places id) "name"))) s)
+      "toggle-save" (if (catalog/by-id places id) (update s :saved_ids (fn [ids] (let [ids (vec (or ids []))] (if (some #{id} ids) (vec (remove #{id} ids)) (conj ids id))))) s)
       "dismiss-place" (assoc s :selected_place_id nil :place_sheet {:visible false :detent "compact"})
       "detent" (if (contains? #{"compact" "expanded"} value) (assoc-in s [:place_sheet :detent] value) s)
       "rating" (if (and (integer? value) (<= 1 value 5)) (assoc-in s [:contribute_sheet :rating] value) s)
       "review" (assoc-in s [:contribute_sheet :text] (or value ""))
       "photo" (assoc-in s [:contribute_sheet :photo] value)
-      "open-directions" (update s :effects conj [:open-url (str "https://maps.google.com/?q=" (get-in (catalog/by-id places id) ["lat"]) "," (or (get (catalog/by-id places id) "lng") (get (catalog/by-id places id) "lon")))])
+      "open-directions" (update s :effects conj [:open-url (str "https://maps.google.com/?q=" (get (catalog/by-id places id) "lat") "," (or (get (catalog/by-id places id) "lng") (get (catalog/by-id places id) "lon")))])
+      "open-contact" (let [p (catalog/by-id places id) phone (get p "phone") website (get p "website") kind (get event "value")]
+                       (if (and p (or phone website)) (update s :effects conj [:open-url (if (and phone (not= kind "website")) (str "tel:" (str/replace phone #"[^+0-9]" "")) (str "https://" (str/replace website #"^https?://" "")))]) s))
       "share" (update s :effects conj [:share-text (str "Check out " (get (catalog/by-id places (or id (:selected_place_id s))) "name" "this place"))])
       "pick-photo" (update s :effects conj [:pick-photo])
       "request-location" (update s :effects conj [:request-location])
       "deep-link" (if-let [pid (catalog/deep-link-id value)] (reduce-state s {"type" "select-place" "id" pid} places) s)
       s)))
+(defn- radians [n] (* n (/ Math/PI 180.0)))
+(defn- distance-m [a b]
+  (let [lat1 (radians (double (:lat a))) lat2 (radians (double (:lat b)))
+        dlat (- lat2 lat1) dlon (radians (- (double (:lng b)) (double (:lng a))))
+        h (+ (Math/pow (Math/sin (/ dlat 2)) 2) (* (Math/cos lat1) (Math/cos lat2) (Math/pow (Math/sin (/ dlon 2)) 2)))]
+    (* 6371000.0 2 (Math/asin (Math/sqrt h)))))
+(defn- open-now? [p]
+  (let [status (str/lower-case (str (or (get p "status") ""))) hours (get p "opening_hours")]
+    (or (contains? #{"open" "opening_now" "open now"} status)
+        (true? (get p "open_now"))
+        (and (map? hours) (true? (or (get hours "open_now") (get hours "open"))))
+        (and (string? hours) (not (str/blank? hours))))))
 (defn view-model [s places contributions wallet]
   (let [cat (:active_category s) q (:search_query s)
         res (search/matching places [] {:query q :category cat})
-        matched (:places res)
+        matched (cond-> (:places res) (:open_now s) (->> (filter open-now?)))
         selected (catalog/by-id places (:selected_place_id s))
         markers (mapv (fn [p] {:id (get p "id") :lat (get p "lat") :lng (or (get p "lng") (get p "lon")) :name (get p "name")}) matched)
-        search-results (if (str/blank? q)
-                         []
-                         (mapv (fn [p] {:id (get p "id")
-                                        :name (get p "name")
-                                        :category (or (get p "category_group") (get p "category") "")
-                                        :address (or (get p "address") "")
-                                        :lat (get p "lat")
-                                        :lng (or (get p "lng") (get p "lon"))})
-                               (take 25 matched)))
+        search-results (if (str/blank? q) [] (mapv (fn [p] {:id (get p "id") :name (get p "name") :category (or (get p "category_group") (get p "category") "") :address (or (get p "address") "") :lat (get p "lat") :lng (or (get p "lng") (get p "lon"))}) (take 25 matched)))
+        center (or (get-in s [:map :center]) (catalog/center places))
+        d (when (and selected (number? (get selected "lat")) (number? (or (get selected "lng") (get selected "lon")))) (distance-m center {:lat (get selected "lat") :lng (or (get selected "lng") (get selected "lon"))}))
         approved (if selected (contributions/read-for-place contributions (get selected "id")) [])
-        ratings (keep :rating approved) n (count ratings)]
-    {:top_bar {:search_query q :view_mode (:view_mode s) :active_category cat :categories (catalog/categories places) :search_results search-results :profile_badge (if (= "connected" (:mode wallet)) "connected" "guest")}
-     :map {:center (or (get-in s [:map :center]) (catalog/center places)) :zoom (get-in s [:map :zoom] 13) :markers markers :clusters [] :selected_place_id (:selected_place_id s)}
+        ratings (keep :rating approved) n (count ratings)
+        saved (vec (filter #(contains? (set (:saved_ids s)) (get % "id")) places))]
+    {:top_bar {:search_query q :recent_searches (:recent_searches s) :view_mode (:view_mode s) :active_category cat :categories (catalog/categories places) :search_results search-results :open_now (:open_now s) :map_layer (:map_layer s) :map_layers ["standard" "humanitarian" "cycle"] :profile_badge (if (= "connected" (:mode wallet)) "connected" "guest")}
+     :map {:center center :zoom (get-in s [:map :zoom] 13) :markers markers :clusters [] :selected_place_id (:selected_place_id s) :layer (:map_layer s)}
      :bottom_bar {:active_tab (:active_tab s)}
-     :place_sheet (merge (:place_sheet s) {:place selected :rating_summary {:count n :average (when (pos? n) (/ (reduce + ratings) (double n)))}
-       :actions {:directions (boolean selected) :share (boolean selected) :save (boolean selected) :contribute true} :contributions approved})
-     :you_sheet (merge (:you_sheet s) {:wallet wallet :validation_errors []})
+     :place_sheet (merge (:place_sheet s) {:place selected :saved (boolean (and selected (some #{(get selected "id")} (:saved_ids s)))) :distance_meters d :walk_minutes (when d (long (Math/ceil (/ d 80.0)))) :drive_minutes (when d (long (Math/ceil (/ d 500.0)))) :rating_summary {:count n :average (when (pos? n) (/ (reduce + ratings) (double n)))} :actions {:directions (boolean selected) :share (boolean selected) :save (boolean selected) :contribute true :phone (boolean (seq (get selected "phone"))) :website (boolean (seq (get selected "website")))} :contributions approved})
+     :you_sheet (merge (:you_sheet s) {:wallet wallet :saved_ids (:saved_ids s) :saved_places saved :validation_errors []})
      :settings_sheet (or (:settings_sheet s) {:visible false})
      :contribute_sheet (dissoc (:contribute_sheet s) :photo) :effects (:effects s)}))
 (defn view-model-json [s places contributions wallet] (json/write-str (view-model s places contributions wallet)))

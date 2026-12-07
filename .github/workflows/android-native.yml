@@ -1,0 +1,43 @@
+name: Android native APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'mobile-core/**'
+      - '.github/workflows/android-native.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Install Jolt
+        run: |
+          if ! command -v jolt >/dev/null; then curl -fsSL https://raw.githubusercontent.com/jolt-lang/jolt/main/install | sh; fi
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Prepare mobile-core assets
+        run: test -s ios/resources/places.json && test -s ios/resources/search.edn
+      - name: Build Chez Android target pack
+        run: |
+          git clone --depth 1 https://github.com/jlt-commons/raylib-android "$RUNNER_TEMP/raylib-android"
+          cd "$RUNNER_TEMP/raylib-android"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" tools/android/pack.sh
+          pack=$(find "$HOME/.cache/raylib-android" -type f -name scheme.h -path '*/tarm64le/*' -printf '%h\n' | head -n 1)
+          test -n "$pack"
+          echo "JOLT_TARGET_PACK=$pack" >> "$GITHUB_ENV"
+      - name: Build Jolt shared library
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" android/build-jolt-lib.sh
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Assemble APK
+        run: gradle -p android assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datom-maps-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

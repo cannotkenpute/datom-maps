@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(datom_mobile_jni C)
+add_library(datom_mobile_jni SHARED ../../../../jni/datom_mobile_jni.c)
+find_library(log-lib log)
+target_link_libraries(datom_mobile_jni ${log-lib} dl)

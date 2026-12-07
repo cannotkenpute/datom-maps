@@ -55,6 +55,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
       <button id=\"settingsBtn\" class=\"profile-btn\" style=\"background:#f1f3f4;color:#202124\" title=\"Settings\">&#9881;</button>
       <button id=\"profileBtn\" class=\"profile-btn\" title=\"You\">U</button>
     </div>
+    <div id=\"mapControls\" class=\"pills\"></div>
     <div id=\"pills\" class=\"pills\"></div>
   </div>
   <div id=\"map\"></div>
@@ -77,7 +78,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
 <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>
 <script>
 const map = L.map('map', {zoomControl:true}).setView([39.9552, -75.1560], 15);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'&copy; OpenStreetMap'}).addTo(map);
+let tileLayer = null, activeTileLayer = null;
+function setTiles(name){ if(activeTileLayer === name) return; activeTileLayer = name; const base = name === 'humanitarian' ? 'https://tile.openstreetmap.fr/hot/{z}/{x}/{y}.png' : name === 'cycle' ? 'https://tile.openstreetmap.fr/cycle/{z}/{x}/{y}.png' : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'; if(tileLayer) map.removeLayer(tileLayer); tileLayer=L.tileLayer(base,{attribution:'&copy; OpenStreetMap'}).addTo(map); }
+setTiles('standard');
 const layer = L.layerGroup().addTo(map);
 let vm = null;
 const debugLogs = [];
@@ -128,17 +131,20 @@ function render(){
   if(document.activeElement !== qEl) qEl.value = tb.search_query || '';
   const drop = document.getElementById('searchDrop');
   const sres = tb.search_results || [];
-  if((tb.search_query || '').trim() && !(vm.place_sheet && vm.place_sheet.visible) && tb.view_mode !== 'list'){
+  if(((tb.search_query || '').trim() || document.activeElement === qEl) && !(vm.place_sheet && vm.place_sheet.visible) && tb.view_mode !== 'list'){
     drop.style.display = 'block';
-    drop.innerHTML = sres.length
-      ? sres.map(r => `<div class=\"card\" onclick=\"pickSearch('${r.id}',${r.lat},${r.lng})\"><strong>${r.name}</strong><div class=\"muted\">${[r.category,r.address].filter(Boolean).join(' · ')}</div></div>`).join('')
-      : '<div class=\"card muted\">No matching places found.</div>';
+    const recent = tb.recent_searches || [];
+    drop.innerHTML = !(tb.search_query || '').trim()
+      ? recent.map(q => `<div class=\"card\" onclick=\"dispatch({type:'search-submit',value:${JSON.stringify(q)}})\">${q}</div>`).join('') + (recent.length ? `<div class=\"card\" onclick=\"dispatch({type:'clear-recents'})\">Clear recent searches</div>` : '')
+      : (sres.length ? sres.map(r => `<div class=\"card\" onclick=\"pickSearch('${r.id}',${r.lat},${r.lng})\"><strong>${r.name}</strong><div class=\"muted\">${[r.category,r.address].filter(Boolean).join(' · ')}</div></div>`).join('') : '<div class=\"card muted\">No matching places found.</div>');
   } else {
     drop.style.display = 'none';
   }
   document.getElementById('viewBtn').textContent = tb.view_mode === 'list' ? 'Map' : 'List';
   const pillsEl = document.getElementById('pills');
   pillsEl.innerHTML = '';
+  const controls = document.getElementById('mapControls'); controls.innerHTML = '';
+  [['Open now', {type:'open-now'}, !!tb.open_now], ['Standard', {type:'map-layer',value:'standard'}, tb.map_layer === 'standard'], ['Humanitarian', {type:'map-layer',value:'humanitarian'}, tb.map_layer === 'humanitarian'], ['Cycle', {type:'map-layer',value:'cycle'}, tb.map_layer === 'cycle']].forEach(([label,event,active]) => { const b=document.createElement('button'); b.className='pill'+(active?' active':''); b.textContent=label; b.onclick=()=>dispatch(event); controls.appendChild(b); });
   (tb.categories || []).forEach(c => {
     const b = document.createElement('button');
     b.className = 'pill' + (c === tb.active_category ? ' active' : '');
@@ -146,6 +152,7 @@ function render(){
     b.onclick = () => dispatch({type:'category', value:c});
     pillsEl.appendChild(b);
   });
+  if (vm.map && vm.map.layer) setTiles(vm.map.layer);
   const markers = (vm.map && vm.map.markers) || [];
   layer.clearLayers();
   markers.slice(0, 300).forEach(m => {
@@ -175,12 +182,12 @@ function render(){
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = ps.place.name || '';
     document.getElementById('sSub').textContent = [ps.place.category_group || ps.place.category, ps.place.address].filter(Boolean).join(' · ');
-    document.getElementById('sBody').innerHTML = `<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:'open-directions',id:'${ps.place.id}'})\">Directions</button><button class=\"chip\" onclick=\"dispatch({type:'share',id:'${ps.place.id}'})\">Share</button></div>`;
+    document.getElementById('sBody').innerHTML = `<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:'open-directions',id:'${ps.place.id}'})\">Directions</button><button class=\"chip\" onclick=\"dispatch({type:'share',id:'${ps.place.id}'})\">Share</button><button class=\"chip\" onclick=\"dispatch({type:'toggle-save',id:'${ps.place.id}'})\">${ps.saved ? 'Saved' : 'Save'}</button>${ps.place.phone ? `<button class=\"chip\" onclick=\"dispatch({type:'open-contact',id:'${ps.place.id}',value:'phone'})\">Call</button>` : ''}${ps.place.website ? `<button class=\"chip\" onclick=\"dispatch({type:'open-contact',id:'${ps.place.id}',value:'website'})\">Website</button>` : ''}</div><div class=\"muted\">${Math.round(ps.distance_meters || 0)} m · ${ps.walk_minutes || 0} min walk · ${ps.drive_minutes || 0} min drive</div>`;
   } else if (ys.visible) {
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'You & Wallet';
     document.getElementById('sSub').textContent = 'Powered by shared mobile-core Jolt state';
-    document.getElementById('sBody').innerHTML = '<div class=\"muted\">Guest mode active.</div><div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
+    document.getElementById('sBody').innerHTML = '<div class=\"muted\">Guest mode active.</div><h3>Saved Places</h3>' + ((ys.saved_places||[]).map(p => `<div class=\"card\">${p.name}</div>`).join('') || '<div class=\"muted\">No saved places yet.</div>') + '<div class=\"actions\"><button class=\"chip\" onclick=\"dispatch({type:\\'settings\\',value:\\'open\\'})\">Settings</button></div>';
   } else if (cs.visible) {
     sh.classList.add('open');
     document.getElementById('sTitle').textContent = 'Contribute';
@@ -196,6 +203,8 @@ function pickSearch(id, lat, lng){
   dispatch({type:'select-place', id});
 }
 document.getElementById('q').addEventListener('input', e => dispatch({type:'search', value:e.target.value}));
+document.getElementById('q').addEventListener('keydown', e => { if(e.key === 'Enter') dispatch({type:'search-submit', value:e.target.value}); });
+document.getElementById('q').addEventListener('focus', () => render());
 document.getElementById('viewBtn').onclick = () => dispatch({type:'view-mode', value: vm && vm.top_bar && vm.top_bar.view_mode === 'list' ? 'map' : 'list'});
 document.getElementById('settingsBtn').onclick = () => dispatch({type:'settings', value:'open'});
 document.getElementById('profileBtn').onclick = () => dispatch({type:'tab', value:'you'});

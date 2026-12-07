@@ -6,6 +6,7 @@
 @property(nonatomic) NSInteger zoomLevel;
 @property(nonatomic, copy) NSArray<NSDictionary *> *markers;
 @property(nonatomic, copy) void (^selectionHandler)(NSString *placeID);
+@property(nonatomic, copy) void (^cameraHandler)(CLLocationCoordinate2D coordinate, NSInteger zoom);
 - (void)zoomBy:(NSInteger)delta;
 - (void)recenterOn:(CLLocationCoordinate2D)coordinate;
 @end

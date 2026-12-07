@@ -114,6 +114,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   self.map.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:self.map];
   self.map.selectionHandler=^(NSString*i){DMEvent(@"select-place",@{@"id":i});};
+  self.map.cameraHandler=^(CLLocationCoordinate2D c, NSInteger z){DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(z)});};
 
   self.search=[UISearchBar new];
   self.search.searchBarStyle=UISearchBarStyleMinimal;
@@ -298,8 +299,11 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (void)searchBarSearchButtonClicked:(UISearchBar*)s{
   [s resignFirstResponder];
   [NSObject cancelPreviousPerformRequestsWithTarget:self];
-  DMEvent(@"search",@{@"value":s.text?:@""});
+  DMEvent(@"search-submit",@{@"value":s.text?:@""});
 }
+- (void)recentSearch:(UIButton*)b{NSString *q=b.accessibilityIdentifier?:@"";[self.search becomeFirstResponder];self.search.text=q;DMEvent(@"search-submit",@{@"value":q});}
+- (void)clearRecents:(id)b{DMEvent(@"clear-recents",@{});}
+- (void)contactPlace:(UIButton*)b{DMEvent(@"open-contact",@{@"id":self.selectedID?:@"",@"value":[(b.currentTitle?:@"") isEqual:@"Website"]?@"website":@"phone"});}
 - (void)pickSearchResult:(UIButton*)b{
   [self.search resignFirstResponder];
   self.resultsScroll.hidden=YES;
@@ -314,6 +318,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   DMEvent(@"select-place",@{@"id":pid});
 }
 - (void)category:(UIButton*)b{DMEvent(@"category",@{@"value":b.accessibilityIdentifier?:@""});}
+- (void)topAction:(UIButton*)b{if([b.accessibilityIdentifier isEqual:@"open-now"])DMEvent(@"open-now",@{});else DMEvent(@"map-layer",@{@"value":b.accessibilityValue?:@"standard"});}
 - (void)tab:(UIButton*)b{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@[@"explore",@"you",@"contribute"][b.tag]});}
 - (void)profile:(id)x{self.localSettingsOpen=NO;DMEvent(@"tab",@{@"value":@"you"});}
 - (void)openSettings:(id)x{
@@ -373,7 +378,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
 - (void)zoomIn:(id)x{[self.map zoomBy:1];}
 - (void)zoomOut:(id)x{[self.map zoomBy:-1];}
 - (void)recenter:(id)x{DMEvent(@"request-location",@{});}
-- (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{if(a.count)[self.map recenterOn:a.lastObject.coordinate];}
+- (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{if(a.count){[self.map recenterOn:a.lastObject.coordinate];CLLocationCoordinate2D c=a.lastObject.coordinate;DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});}}
 - (void)dragSheet:(UIPanGestureRecognizer*)p{if(p.state!=UIGestureRecognizerStateEnded)return;CGFloat dy=[p translationInView:self.view].y;if(dy>100){if(self.expanded)DMEvent(@"detent",@{@"value":@"compact"});else DMEvent(@"dismiss-place",@{});}else if(dy < -35)DMEvent(@"detent",@{@"value":@"expanded"});}
 - (void)render:(NSDictionary*)m{
   if(![m isKindOfClass:NSDictionary.class])return;
@@ -383,10 +388,15 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   if(!self.search.isFirstResponder && ![self.search.text isEqual:q])self.search.text=q;
   for(UIView*v in self.resultsStack.arrangedSubviews){[self.resultsStack removeArrangedSubview:v];[v removeFromSuperview];}
   NSArray*sres=[top[@"search_results"] isKindOfClass:NSArray.class]?top[@"search_results"]:@[];
-  BOOL showRes = q.length > 0 && ![m[@"place_sheet"][@"visible"] boolValue];
+  NSArray*recents=[top[@"recent_searches"] isKindOfClass:NSArray.class]?top[@"recent_searches"]:@[];
+  BOOL showRes = (q.length > 0 || (self.search.isFirstResponder && recents.count)) && ![m[@"place_sheet"][@"visible"] boolValue];
   self.resultsScroll.hidden = !showRes;
   if(showRes){
-    if(!sres.count){
+    if(q.length==0){
+      [self.resultsStack addArrangedSubview:[self label:@"Recent searches" size:14 weight:UIFontWeightSemibold]];
+      for(NSString *recent in recents){ UIButton *b=[self button:recent action:@selector(recentSearch:)]; b.accessibilityIdentifier=recent; [self.resultsStack addArrangedSubview:b]; }
+      [self.resultsStack addArrangedSubview:[self button:@"Clear recent searches" action:@selector(clearRecents:)]];
+    } else if(!sres.count){
       [self.resultsStack addArrangedSubview:[self label:@"No matching places found." size:14 weight:UIFontWeightRegular]];
     } else {
       for(NSDictionary*sr in sres){
@@ -405,6 +415,8 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     }
   }
   for(UIView*v in self.catStack.arrangedSubviews){[self.catStack removeArrangedSubview:v];[v removeFromSuperview];}
+  UIButton *openNow=[self button:([top[@"open_now"] boolValue]?@"Open now ✓":@"Open now") action:@selector(topAction:)]; openNow.accessibilityIdentifier=@"open-now"; [self.catStack addArrangedSubview:openNow];
+  for(NSString *layer in @[@"standard",@"humanitarian",@"cycle"]){UIButton *lb=[self button:layer action:@selector(topAction:)];lb.accessibilityIdentifier=@"map-layer";lb.accessibilityValue=layer;[self.catStack addArrangedSubview:lb];}
   for(NSString*n in ([top[@"categories"] isKindOfClass:NSArray.class]?top[@"categories"]:@[])){
     UIButton*b=[self button:n action:@selector(category:)];
     b.accessibilityIdentifier=n;
@@ -414,6 +426,7 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   }
   NSDictionary*map=m[@"map"]?:@{};
   self.map.markers=[map[@"markers"] isKindOfClass:NSArray.class]?map[@"markers"]:@[];
+  self.map.mapLayer=DMStr(map[@"layer"]);
   NSDictionary*c=map[@"center"];
   if([c isKindOfClass:NSDictionary.class]&&self.map.zoomLevel==13)[self.map recenterOn:CLLocationCoordinate2DMake([c[@"lat"] doubleValue],[c[@"lng"] doubleValue])];
   NSDictionary*bar=m[@"bottom_bar"]?:@{};
@@ -454,8 +467,11 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
     NSDictionary*r=ps[@"rating_summary"];
     if([r[@"count"] integerValue])[self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"★ %.1f · %@ ratings",[r[@"average"] doubleValue],r[@"count"]] size:15 weight:UIFontWeightMedium]];
     [self.sheetStack addArrangedSubview:[self label:DMStr(p[@"address"]) size:14 weight:UIFontWeightRegular]];
+    if([ps[@"distance_meters"] respondsToSelector:@selector(doubleValue)]) [self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"%.0f m · %@ min walk · %@ min drive",[ps[@"distance_meters"] doubleValue],ps[@"walk_minutes"],ps[@"drive_minutes"]] size:14 weight:UIFontWeightMedium]];
+    if(DMStr(p[@"phone"]).length) [self.sheetStack addArrangedSubview:[self button:[@"Call " stringByAppendingString:DMStr(p[@"phone"])] action:@selector(contactPlace:)]];
+    if(DMStr(p[@"website"]).length) [self.sheetStack addArrangedSubview:[self button:@"Website" action:@selector(contactPlace:)]];
     UIStackView*a=[UIStackView new];a.distribution=UIStackViewDistributionFillEqually;a.spacing=7;
-    for(NSString*t in @[@"Directions",@"Share",@"Save",@"Contribute"]){UIButton*b=[self button:t action:@selector(placeAction:)];[a addArrangedSubview:b];}
+    for(NSString*t in @[@"Directions",@"Share",([ps[@"saved"] boolValue]?@"Saved":@"Save"),@"Contribute"]){UIButton*b=[self button:t action:@selector(placeAction:)];[a addArrangedSubview:b];}
     [self.sheetStack addArrangedSubview:a];
     [self.sheetStack addArrangedSubview:[self label:@"Contributions" size:18 weight:UIFontWeightBold]];
     NSArray*rows=ps[@"contributions"]?:@[];
@@ -464,6 +480,10 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   } else if(you){
     [self.sheetStack addArrangedSubview:[self label:@"You" size:24 weight:UIFontWeightBold]];
     [self.sheetStack addArrangedSubview:[self label:[NSString stringWithFormat:@"Account · %@\nWallet and account settings",DMStr(ys[@"wallet"][@"mode"])] size:16 weight:UIFontWeightRegular]];
+    [self.sheetStack addArrangedSubview:[self label:@"Saved Places" size:20 weight:UIFontWeightBold]];
+    NSArray *saved=ys[@"saved_places"]?:@[];
+    if(!saved.count)[self.sheetStack addArrangedSubview:[self label:@"No saved places yet." size:14 weight:UIFontWeightRegular]];
+    for(NSDictionary *sp in saved)[self.sheetStack addArrangedSubview:[self label:DMStr(sp[@"name"]) size:15 weight:UIFontWeightMedium]];
     [self.sheetStack addArrangedSubview:[self button:@"Settings" action:@selector(openSettings:)]];
     [self.sheetStack addArrangedSubview:[self button:@"Close" action:@selector(closeSheet:)]];
   } else if(con){
@@ -485,9 +505,8 @@ DM_EXPORT void request_location(void){dispatch_async(dispatch_get_main_queue(),^
   if([t isEqual:@"Directions"])DMEvent(@"open-directions",@{@"id":self.selectedID?:@""});
   else if([t isEqual:@"Share"])DMEvent(@"share",@{@"id":self.selectedID?:@""});
   else if([t isEqual:@"Contribute"])DMEvent(@"tab",@{@"value":@"contribute"});
-  else if([t isEqual:@"Save"]){
-    DMLog(@"saved place %@", self.selectedID);
-    [b setTitle:@"Saved" forState:UIControlStateNormal];
+  else if([t isEqual:@"Save"]||[t isEqual:@"Saved"]){
+    DMEvent(@"toggle-save",@{@"id":self.selectedID?:@""});
   }
 }
 - (void)contributeAction:(UIButton*)b{NSString*t=b.currentTitle;if([t isEqual:@"Close"]){[self closeSheet:nil];return;}if([t isEqual:@"Add photo"]){DMEvent(@"pick-photo",@{});return;}UIAlertController*a=[UIAlertController alertControllerWithTitle:t message:nil preferredStyle:UIAlertControllerStyleAlert];[a addTextFieldWithConfigurationHandler:^(UITextField*f){f.placeholder=[t isEqual:@"Rate"]?@"Rating 1–5 stars":@"Your review";f.keyboardType=[t isEqual:@"Rate"]?UIKeyboardTypeNumberPad:UIKeyboardTypeDefault;}];[a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction*x){NSString*v=a.textFields.firstObject.text?:@"";if([t isEqual:@"Rate"])DMEvent(@"rating",@{@"value":@([v integerValue])});else{DMEvent(@"review",@{@"value":v});if([t isEqual:@"Submit"])DMEvent(@"submit-contribution",@{});}}]];[a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];[self presentViewController:a animated:YES completion:nil];}

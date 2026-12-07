@@ -6,7 +6,7 @@
             [datom.maps.mobile.wallet :as wallet]
             [datom.maps.mobile.state :as state]
             [datom.maps.mobile.ffi]))
-(def places [{"id" "p1" "name" "Café Đẹp" "lat" 39.9 "lon" -75.1 "category_group" "Food & Drink" "status" "open"}
+(def places [{"id" "p1" "name" "Café Đẹp" "lat" 39.9 "lon" -75.1 "category_group" "Food & Drink" "status" "open" "phone" "+1 (215) 555-0100" "website" "cafe.example"}
              {"id" "p2" "name" "Market" "lat" 40.0 "lon" -75.2 "category_group" "Shopping" "status" "closed"}])
 (deftest catalog-test
   (is (= "p1" (get (catalog/by-id places "p1") "id")))
@@ -39,4 +39,39 @@
     (is (= "p1" (get-in vm [:map :selected_place_id])))
     (is (string? encoded))
     (is (= "you" (get-in (state/reduce-state s {"type" "tab" "value" "you"} places) [:active_tab])))))
+(deftest saved-recents-filters-and-map-layer-test
+  (let [s1 (state/reduce-state state/initial {"type" "toggle-save" "id" "p1"} places)
+        s2 (state/reduce-state s1 {"type" "toggle-save" "id" "p1"} places)
+        rec (-> state/initial
+                (state/reduce-state {"type" "search-submit" "value" "cafe"} places)
+                (state/reduce-state {"type" "search-submit" "value" "market"} places)
+                (state/reduce-state {"type" "select-place" "id" "p1"} places))
+        vm (state/view-model (state/reduce-state (assoc s1 :map {:center {:lat 39.9 :lng -75.1} :zoom 13}) {"type" "select-place" "id" "p1"} places) places [] wallet/initial)
+        filtered (state/view-model (state/reduce-state state/initial {"type" "open-now"} places) places [] wallet/initial)
+        contact (state/reduce-state state/initial {"type" "open-contact" "id" "p1"} places)]
+    (is (= ["p1"] (:saved_ids s1)))
+    (is (empty? (:saved_ids s2)))
+    (is (= ["p1"] (mapv #(get % "id") (get-in vm [:you_sheet :saved_places]))))
+    (is (true? (get-in vm [:place_sheet :saved])))
+    (is (= ["Café Đẹp" "market" "cafe"] (:recent_searches rec)))
+    (is (= 0.0 (get-in vm [:place_sheet :distance_meters])))
+    (is (= 0 (get-in vm [:place_sheet :walk_minutes])))
+    (is (= ["p1"] (mapv :id (get-in filtered [:map :markers]))))
+    (is (= "cycle" (get-in (state/reduce-state state/initial {"type" "map-layer" "value" "cycle"} places) [:map_layer])))
+    (is (= :open-url (first (first (:effects contact)))))
+    (is (= "tel:+12155550100" (second (first (:effects contact)))))))
+(deftest recent-limit-test
+  (let [s (reduce (fn [acc n] (state/reduce-state acc {"type" "search-submit" "value" (str "q" n)} places)) state/initial (range 12))]
+    (is (= 10 (count (:recent_searches s))))
+    (is (= "q11" (first (:recent_searches s))))
+    (is (= "q2" (last (:recent_searches s))))))
+(deftest clear-recents-and-distance-test
+  (let [s (-> state/initial
+              (state/reduce-state {"type" "search-submit" "value" "Cafe"} places)
+              (state/reduce-state {"type" "clear-recents"} places))
+        selected (state/reduce-state (assoc state/initial :map {:center {:lat 39.9 :lng -75.1} :zoom 13}) {"type" "select-place" "id" "p2"} places)
+        ps (:place_sheet (state/view-model selected places [] wallet/initial))]
+    (is (empty? (:recent_searches s)))
+    (is (> (:distance_meters ps) 1000.0))
+    (is (pos? (:drive_minutes ps)))))
 (defn -main [& _] (let [r (run-tests 'datom.maps.mobile.core-test)] (when (pos? (+ (:fail r) (:error r))) (System/exit 1))))
