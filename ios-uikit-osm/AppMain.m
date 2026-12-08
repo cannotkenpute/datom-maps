@@ -77,7 +77,7 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
 @interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate,ASWebAuthenticationPresentationContextProviding>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;@property(nonatomic,strong)UILabel*toastLabel;@property(nonatomic)BOOL didPromptLocationOnLaunch;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 - (void)rebuildSettingsModal;
@@ -108,6 +108,48 @@ DM_EXPORT void request_location(void){
 }
 
 @implementation DMRoot
+- (void)showToast:(NSString*)msg{
+  if(!msg.length) return;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if(!self.toastLabel){
+      UILabel *t = [UILabel new];
+      t.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      t.textColor = UIColor.whiteColor;
+      t.backgroundColor = [UIColor colorWithWhite:0.12 alpha:0.9];
+      t.textAlignment = NSTextAlignmentCenter;
+      t.numberOfLines = 2;
+      t.layer.cornerRadius = 16;
+      t.clipsToBounds = YES;
+      t.translatesAutoresizingMaskIntoConstraints = NO;
+      t.alpha = 0;
+      [self.view addSubview:t];
+      UILayoutGuide *g = self.view.safeAreaLayoutGuide;
+      [NSLayoutConstraint activateConstraints:@[
+        [t.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [t.bottomAnchor constraintEqualToAnchor:self.tabBar.topAnchor constant:-14],
+        [t.widthAnchor constraintLessThanOrEqualToAnchor:g.widthAnchor constant:-48],
+        [t.heightAnchor constraintGreaterThanOrEqualToConstant:34]
+      ]];
+      self.toastLabel = t;
+    }
+    self.toastLabel.text = [NSString stringWithFormat:@"  %@  ", msg];
+    [self.view bringSubviewToFront:self.toastLabel];
+    [UIView animateWithDuration:0.18 animations:^{ self.toastLabel.alpha = 1.0; }];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideToast) object:nil];
+    [self performSelector:@selector(hideToast) withObject:nil afterDelay:3.0];
+  });
+}
+- (void)hideToast{
+  [UIView animateWithDuration:0.25 animations:^{ self.toastLabel.alpha = 0.0; }];
+}
+- (void)ensureLocationManager{
+  if(!self.location){
+    self.location = [CLLocationManager new];
+    self.location.delegate = self;
+    self.location.desiredAccuracy = kCLLocationAccuracyBest;
+    self.location.distanceFilter = kCLDistanceFilterNone;
+  }
+}
 - (void)hapticTap{
   NSDictionary *st = [self.model[@"settings"] isKindOfClass:NSDictionary.class] ? self.model[@"settings"] : @{};
   if(st[@"haptics"] && ![st[@"haptics"] boolValue]) return;
@@ -416,6 +458,7 @@ DM_EXPORT void request_location(void){
   for(UIButton *zb in @[zIn,zOut,zLoc]){
     zb.backgroundColor=UIColor.systemBackgroundColor;
     zb.tintColor=UIColor.labelColor;
+    zb.contentEdgeInsets=UIEdgeInsetsZero;
     zb.layer.cornerRadius=23;
     zb.layer.shadowOpacity=.16;
     zb.layer.shadowRadius=6;
@@ -477,6 +520,7 @@ DM_EXPORT void request_location(void){
     [self.sheet.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
     [self.sheet.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
   ]];
+  [self ensureLocationManager];
 }
 - (void)viewDidAppear:(BOOL)a{
   [super viewDidAppear:a];
@@ -485,6 +529,16 @@ DM_EXPORT void request_location(void){
     const char*j=DMSnapshotFn();
     DMLog(@"snapshot len=%lu", j ? (unsigned long)strlen(j) : 0UL);
     if(j)[self render:DMJSON(j)];
+  }
+  if(!self.didPromptLocationOnLaunch){
+    self.didPromptLocationOnLaunch = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      [self ensureLocationManager];
+      if(self.location.authorizationStatus == kCLAuthorizationStatusNotDetermined){
+        DMLog(@"viewDidAppear requesting WhenInUse location authorization");
+        [self.location requestWhenInUseAuthorization];
+      }
+    });
   }
 }
 - (void)queryGlobal:(NSString*)q{
@@ -783,20 +837,19 @@ DM_EXPORT void request_location(void){
 - (void)zoomIn:(id)x{[self hapticTap];[self.map zoomBy:1];}
 - (void)zoomOut:(id)x{[self hapticTap];[self.map zoomBy:-1];}
 - (void)triggerLocationRequest{
-  if(!self.location){
-    self.location=[CLLocationManager new];
-    self.location.delegate=self;
-    self.location.desiredAccuracy=kCLLocationAccuracyBest;
-    self.location.distanceFilter=kCLDistanceFilterNone;
-  }
-  CLAuthorizationStatus st=self.location.authorizationStatus;
+  [self ensureLocationManager];
+  CLAuthorizationStatus st = self.location.authorizationStatus;
   DMLog(@"triggerLocationRequest auth=%d", (int)st);
-  if(st==kCLAuthorizationStatusNotDetermined){
+  if(st == kCLAuthorizationStatusNotDetermined){
+    [self showToast:@"Requesting location permission…"];
     [self.location requestWhenInUseAuthorization];
-  } else if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
+    [self.location startUpdatingLocation];
+  } else if(st == kCLAuthorizationStatusAuthorizedWhenInUse || st == kCLAuthorizationStatusAuthorizedAlways){
+    [self showToast:@"Locating…"];
     [self.location startUpdatingLocation];
     [self.location requestLocation];
   } else {
+    [self showToast:@"Location permission denied — open Settings"];
     UIAlertController *a=[UIAlertController alertControllerWithTitle:@"Location Permission Needed" message:@"Enable Location Access in Settings so Datom Maps can zoom to your exact area." preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"Open Settings" style:UIAlertActionStyleDefault handler:^(UIAlertAction *act){
       [UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
@@ -814,14 +867,22 @@ DM_EXPORT void request_location(void){
   CLLocation *loc = a.lastObject;
   DMLog(@"location update %.5f,%.5f acc=%.1fm", loc.coordinate.latitude, loc.coordinate.longitude, loc.horizontalAccuracy);
   if(loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 65) [m stopUpdatingLocation];
+  [self showToast:[NSString stringWithFormat:@"Located (±%.0f m)", MAX(1.0, loc.horizontalAccuracy)]];
   [self.map setUserLocation:loc.coordinate accuracy:loc.horizontalAccuracy];
   [self.map flyToCoordinate:loc.coordinate zoom:MAX(17, self.map.zoomLevel)];
   [self syncCameraNow];
 }
-- (void)locationManager:(CLLocationManager*)m didFailWithError:(NSError*)e{DMLog(@"location error: %@", e.localizedDescription);}
+- (void)locationManager:(CLLocationManager*)m didFailWithError:(NSError*)e{
+  DMLog(@"location error: %@", e.localizedDescription);
+  [self showToast:[NSString stringWithFormat:@"Location error: %@", e.localizedDescription]];
+}
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager*)m{
   CLAuthorizationStatus st=m.authorizationStatus;
-  if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways)[m startUpdatingLocation];
+  DMLog(@"locationManagerDidChangeAuthorization auth=%d", (int)st);
+  if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
+    [m startUpdatingLocation];
+    [m requestLocation];
+  }
 }
 - (void)dragSheet:(UIPanGestureRecognizer*)p{if(p.state!=UIGestureRecognizerStateEnded)return;CGFloat dy=[p translationInView:self.view].y;if(dy>100){if(self.expanded)DMEvent(@"detent",@{@"value":@"compact"});else DMEvent(@"dismiss-place",@{});}else if(dy < -35)DMEvent(@"detent",@{@"value":@"expanded"});}
 - (void)render:(NSDictionary*)m{
