@@ -157,6 +157,11 @@
     (is (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 503 false)))
     (is (= {:retry? true :delay-ms 500} (basemap/tile-retry-policy config 2 429 false)))
     (is (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 nil true)))
+    ;; Retry-count and status boundaries are part of the adapter policy:
+    ;; transient server failures retry, client failures and extra attempts do not.
+    (is (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 500 false)))
+    (is (nil? (basemap/tile-retry-policy config 1 499 false)))
+    (is (nil? (basemap/tile-retry-policy config 0 503 false)))
     (is (nil? (basemap/tile-retry-policy config 1 404 false)))
     (is (nil? (basemap/tile-retry-policy config 1 400 false)))
     (is (nil? (basemap/tile-retry-policy config 3 503 false)))
