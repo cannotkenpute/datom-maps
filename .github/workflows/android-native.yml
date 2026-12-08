@@ -91,6 +91,7 @@ jobs:
           if [ ! -f "$pack/link-libs" ]; then
             git clone --depth 1 https://github.com/jlt-commons/raylib-android "$RUNNER_TEMP/raylib-android"
             cd "$RUNNER_TEMP/raylib-android"
+            sed -i 's/find "\$1\/toolchains\/llvm\/prebuilt" -name "\$2" -type f/find -L "$1\/toolchains\/llvm\/prebuilt" -name "$2" -type f/' tools/android/common.sh
             API=26 ANDROID_NDK_HOME="$ANDROID_NDK_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" sh tools/android/pack.sh
           fi
           test -s "$pack/link-libs" && test -s "$pack/scheme.h" && test -s "$pack/libkernel.a"
