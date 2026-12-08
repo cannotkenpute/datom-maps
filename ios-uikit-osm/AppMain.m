@@ -77,7 +77,7 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
 @interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate,ASWebAuthenticationPresentationContextProviding>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;@property(nonatomic,strong)UILabel*toastLabel;@property(nonatomic)BOOL didPromptLocationOnLaunch;@property(nonatomic,copy)NSString*lastCatSig;@property(nonatomic,strong)NSMutableDictionary<NSString*,NSDictionary*>*livePlaces;
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;@property(nonatomic,strong)UILabel*toastLabel;@property(nonatomic)BOOL didPromptLocationOnLaunch;@property(nonatomic,copy)NSString*lastCatSig;@property(nonatomic,strong)NSMutableDictionary<NSString*,NSDictionary*>*livePlaces;@property(nonatomic)NSTimeInterval lastLocationApplyTime;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 - (void)rebuildSettingsModal;
@@ -530,11 +530,6 @@ DM_EXPORT void request_location(void){
 - (void)viewDidAppear:(BOOL)a{
   [super viewDidAppear:a];
   DMLog(@"DMRoot viewDidAppear model=%s snapshot=%s", self.model?"set":"nil", DMSnapshotFn?"set":"nil");
-  if(!self.model&&DMSnapshotFn){
-    const char*j=DMSnapshotFn();
-    DMLog(@"snapshot len=%lu", j ? (unsigned long)strlen(j) : 0UL);
-    if(j)[self render:DMJSON(j)];
-  }
   if(!self.didPromptLocationOnLaunch){
     [self triggerStartupLocation];
   }
@@ -905,8 +900,11 @@ DM_EXPORT void request_location(void){
 - (void)locationManager:(CLLocationManager*)m didUpdateLocations:(NSArray<CLLocation*>*)a{
   if(!a.count)return;
   CLLocation *loc = a.lastObject;
-  DMLog(@"location update %.5f,%.5f acc=%.1fm", loc.coordinate.latitude, loc.coordinate.longitude, loc.horizontalAccuracy);
   if(loc.horizontalAccuracy > 0 && loc.horizontalAccuracy <= 65) [m stopUpdatingLocation];
+  NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+  if(now - self.lastLocationApplyTime < 1.2) return;
+  self.lastLocationApplyTime = now;
+  DMLog(@"location update %.5f,%.5f acc=%.1fm", loc.coordinate.latitude, loc.coordinate.longitude, loc.horizontalAccuracy);
   [self showToast:[NSString stringWithFormat:@"Located (±%.0f m)", MAX(1.0, loc.horizontalAccuracy)]];
   [self.map setUserLocation:loc.coordinate accuracy:loc.horizontalAccuracy];
   [self.map flyToCoordinate:loc.coordinate zoom:MAX(17, self.map.zoomLevel)];
