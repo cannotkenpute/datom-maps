@@ -23,6 +23,7 @@ One pure Clojure core (`mobile-core/`) drives three thin client shells:
   - [5. Build & Sideload the Native iOS App (`.ipa`)](#5-build--sideload-the-native-ios-app-ipa)
   - [6. Build the Native Android App](#6-build-the-native-android-app)
 - [Data & Map Attributions](#data--map-attributions)
+- [License](#license)
 
 ---
 
@@ -255,3 +256,9 @@ The native iOS app (`ios-uikit-osm/`) compiles Clojure (`mobile-core`) + Objecti
 - **Overture Maps Foundation** — Open place & map datasets
 - **OpenStreetMap** — © OpenStreetMap contributors (ODbL)
 - **Public Routing, Tiles & Geocoding** — Esri World Imagery, OpenTopoMap, OSRM, Nominatim, and open civic datasets
+
+---
+
+## License
+
+Released into the public domain with **no conditions** under **[The Unlicense](LICENSE)** (`SPDX: Unlicense`). Third-party map datasets (such as OpenStreetMap under ODbL and Overture Maps datasets) retain their respective upstream data licenses.
