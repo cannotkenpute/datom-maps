@@ -212,13 +212,16 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
         NSURLSessionConfiguration *config = [NSURLSessionConfiguration defaultSessionConfiguration];
         config.HTTPAdditionalHeaders = @{@"User-Agent": agent};
         config.requestCachePolicy = NSURLRequestUseProtocolCachePolicy;
+        NSTimeInterval timeout = [[startup[@"basemap-tile-timeout-seconds"] firstObject] doubleValue];
+        if (timeout > 0) config.timeoutIntervalForRequest = timeout;
         NSUInteger memoryMB = MAX(0, [[startup[@"basemap-tile-cache-memory-mb"] firstObject] integerValue]);
         NSUInteger diskMB = MAX(0, [[startup[@"basemap-tile-cache-disk-mb"] firstObject] integerValue]);
         config.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:memoryMB * 1024 * 1024
             diskCapacity:diskMB * 1024 * 1024 diskPath:@"datom-osm-tiles"];
         DMStreetTiles *tiles = [[DMStreetTiles alloc] initWithURLTemplate:template];
         tiles.tilesSession = [NSURLSession sessionWithConfiguration:config];
-        tiles.maximumZ = 19;
+        NSInteger maxZoom = [[startup[@"basemap-tile-max-zoom"] firstObject] integerValue];
+        tiles.maximumZ = maxZoom > 0 ? maxZoom : 19;
         tiles.canReplaceMapContent = YES;
         [self.map addOverlay:tiles level:MKOverlayLevelAboveLabels];
         UIButton *attribution = [self button:credit action:NULL];

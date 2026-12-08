@@ -115,7 +115,13 @@
   (is (= 0 (core/start places-path search-path)))
   (let [good (event "select" {:id sang-kee})]
     (is (= sang-kee (get-in good [:selected :id])))
-    (let [shared (event "share" {:id sang-kee})]
+    (let [viewport {:south 39.95 :west -75.16 :north 39.96 :east -75.15}
+          before (event "viewport" viewport)
+          shared (event "share" {:id sang-kee})]
+      ;; Sharing is a read-only derivation: it preserves the full current view,
+      ;; including viewport-filtered pins and clusters, as well as selection.
+      (is (= (dissoc before :clusters) (dissoc shared :clusters :share)))
+      (is (= (:clusters before) (:clusters shared)))
       ;; The web emits location.origin + '/maps/mobile/' + encodeURIComponent(id);
       ;; the shared navigation policy must match byte-for-byte.
       (is (= "/maps/mobile/place%3Aosm%3Anode1702834404" (:share shared)))
