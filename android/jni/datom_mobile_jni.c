@@ -54,6 +54,7 @@ JNIEXPORT jint JNICALL Java_world_datom_maps_MobileCore_nativeInit(JNIEnv *env, 
     const char *lib = (*env)->GetStringUTFChars(env, library, NULL);
     jolt_handle = dlopen(lib, RTLD_NOW | RTLD_GLOBAL);
     (*env)->ReleaseStringUTFChars(env, library, lib);
+    if (!jolt_handle) jolt_handle = dlopen("libdatom_mobile.so", RTLD_NOW | RTLD_GLOBAL);
     if (!jolt_handle) { notify_kotlin("error", dlerror()); return -1; }
     jolt_init_fn init = (jolt_init_fn)dlsym(jolt_handle, "jolt_library_init");
     jolt_lookup_fn lookup = (jolt_lookup_fn)dlsym(jolt_handle, "jolt_lookup");
@@ -75,8 +76,17 @@ JNIEXPORT jstring JNICALL Java_world_datom_maps_MobileCore_nativeSnapshot(JNIEnv
     (void)cls; if (!core_snapshot) return (*env)->NewStringUTF(env, "{}");
     const char *json = core_snapshot(); return (*env)->NewStringUTF(env, json ? json : "{}");
 }
+__attribute__((visibility("default")))
 void view_model_updated(const char *json) { notify_kotlin("view-model", json); }
+__attribute__((visibility("default")))
 void open_url(const char *url) { notify_kotlin("open-url", url); }
+__attribute__((visibility("default")))
 void share_text(const char *text) { notify_kotlin("share-text", text); }
+__attribute__((visibility("default")))
 void pick_photo(void) { notify_kotlin("pick-photo", ""); }
+__attribute__((visibility("default")))
 void request_location(void) { notify_kotlin("request-location", ""); }
+__attribute__((visibility("default")))
+void datom_mobile_register_handlers(void *init_cb, void *dispatch_cb, void *snapshot_cb) {
+    (void)init_cb; (void)dispatch_cb; (void)snapshot_cb;
+}

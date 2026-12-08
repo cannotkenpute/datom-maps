@@ -26,7 +26,7 @@ import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
-import org.osmdroid.tileprovider.MapTile
+import org.osmdroid.util.MapTileIndex
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
@@ -126,7 +126,7 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
           activeTileLayer = layer
           if (source == null) map.setTileSource(TileSourceFactory.MAPNIK)
           else map.setTileSource(object : OnlineTileSourceBase("Datom-$layer", 0, 19, 256, ".png", arrayOf(source)) {
-            override fun getTileURLString(tile: MapTile): String = baseUrl + tile.zoomLevel + "/" + tile.x + "/" + tile.y + ".png"
+            override fun getTileURLString(pMapTileIndex: Long): String = baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex) + "/" + MapTileIndex.getY(pMapTileIndex) + ".png"
           })
         }
         val center = mapModel.optJSONObject("center")
@@ -196,7 +196,7 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
             val url = "https://68.183.229.229:8791/datoms/query?bbox=${URLEncoder.encode(bbox, "UTF-8")}" + if (q.isBlank()) "" else "&q=${URLEncoder.encode(q, "UTF-8")}"
             val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
             val json = conn.inputStream.bufferedReader().readText(); conn.disconnect()
-            val root = org.json.JSONTokener(json).nextValue(); val places = if (root is org.json.JSONArray) root else (root as JSONObject).optJSONArray("places") ?: (root as JSONObject).optJSONArray("results")
+            val root = org.json.JSONTokener(json).nextValue(); val places = if (root is org.json.JSONArray) root else (root as? JSONObject)?.optJSONArray("places") ?: (root as? JSONObject)?.optJSONArray("results")
             if (places != null && places.length() > 0) runOnUiThread { dispatch(JSONObject().put("type", "sync-places").put("places", places)) }
         } catch (_: Exception) {} }.start()
     }

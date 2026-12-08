@@ -7,37 +7,110 @@ on:
       - 'mobile-core/**'
       - '.github/workflows/android-native.yml'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: android-actions/setup-android@v3
-      - name: Install Android NDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - name: Install Jolt
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install host build dependencies for ChezScheme
         run: |
-          if ! command -v jolt >/dev/null; then curl -fsSL https://raw.githubusercontent.com/jolt-lang/jolt/main/install | sh; fi
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y uuid-dev libncurses-dev
+
+      - name: Configure Android SDK, NDK, and CMake
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+          NDK_DIR="$SDK_ROOT/ndk/27.2.12479018"
+          test -d "$NDK_DIR"
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+            echo "ANDROID_NDK_HOME=$NDK_DIR"
+            echo "ANDROID_NDK_ROOT=$NDK_DIR"
+          } >> "$GITHUB_ENV"
+
+      - name: Install Jolt and test mobile-core
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          asset=jolt-v0.8.32-x86_64-linux.tar.gz
+          base=https://github.com/jolt-lang/jolt/releases/download/v0.8.32
+          curl -fLsS --retry 3 -O "$base/$asset" -O "$base/$asset.sha256"
+          checksum=$(awk 'NR == 1 {print $1}' "$asset.sha256")
+          printf '%s  %s\n' "$checksum" "$asset" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/jolt-extract"
+          tar -xzf "$asset" -C "$RUNNER_TEMP/jolt-extract"
+          jolt_bin=$(find "$RUNNER_TEMP/jolt-extract" -type f -name jolt -perm -111 | head -n 1)
+          test -x "$jolt_bin"
+          jolt_dir=$(dirname "$jolt_bin")
+          echo "$jolt_dir" >> "$GITHUB_PATH"
+          "$jolt_bin" --version
+          cd "$GITHUB_WORKSPACE/mobile-core"
+          "$jolt_bin" run -m datom.maps.mobile.core-test
+
       - name: Prepare mobile-core assets
         run: test -s ios/resources/places.json && test -s ios/resources/search.edn
+
+      - name: Cache Chez Android target pack
+        id: pack-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/raylib-android/pack/tarm64le-api26
+          key: chez-android-pack-tarm64le-api26-v10.4.1-ndk27.2.12479018
+
       - name: Build Chez Android target pack
         run: |
-          git clone --depth 1 https://github.com/jlt-commons/raylib-android "$RUNNER_TEMP/raylib-android"
-          cd "$RUNNER_TEMP/raylib-android"
-          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" tools/android/pack.sh
-          pack=$(find "$HOME/.cache/raylib-android" -type f -name scheme.h -path '*/tarm64le/*' -printf '%h\n' | head -n 1)
-          test -n "$pack"
+          set -euo pipefail
+          pack="$HOME/.cache/raylib-android/pack/tarm64le-api26"
+          if [ ! -f "$pack/link-libs" ]; then
+            git clone --depth 1 https://github.com/jlt-commons/raylib-android "$RUNNER_TEMP/raylib-android"
+            cd "$RUNNER_TEMP/raylib-android"
+            API=26 ANDROID_NDK_HOME="$ANDROID_NDK_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" sh tools/android/pack.sh
+          fi
+          test -s "$pack/link-libs" && test -s "$pack/scheme.h" && test -s "$pack/libkernel.a"
           echo "JOLT_TARGET_PACK=$pack" >> "$GITHUB_ENV"
+
       - name: Build Jolt shared library
-        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" android/build-jolt-lib.sh
+        run: sh android/build-jolt-lib.sh
+
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.9' }
+        with:
+          gradle-version: '8.9'
+
       - name: Assemble APK
-        run: gradle -p android assembleDebug
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -p android assembleDebug
+          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: datom-maps-android-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
