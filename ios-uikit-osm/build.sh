@@ -25,7 +25,10 @@ xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisib
 cd "$project"
 JOLT_TARGET_CC='xcrun --sdk iphoneos clang' JOLT_TARGET_ARCH_FLAG="-target $triple -isysroot '$sdk'" \
 JOLT_TARGET_LINK_LIBS="'$work/AppMain.o' '$work/OSMMapView.o' -L'$pack/lib' $(tr '\r\n' '  ' < "$pack/link-libs") -Wl,-dead_strip -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework CoreGraphics -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -framework AuthenticationServices -lobjc" \
- "$jolt" build -m datom.maps.ios-uikit-osm -o "$stage/DatomMaps" --boot small --opt --closed-world --no-trace --target tpb64l --target-pack "$pack"
+ "$jolt" build -m datom.maps.ios-uikit-osm -o "$work/DatomMaps" --boot small --opt --closed-world --no-trace --target tpb64l --target-pack "$pack"
+cp "$work/DatomMaps" "$stage/DatomMaps"
+chmod +x "$stage/DatomMaps"
+rm -rf "$stage/DatomMaps.build"
 xcrun strip -x "$stage/DatomMaps" || true
 ls -lh "$stage"
 du -sh "$stage"
