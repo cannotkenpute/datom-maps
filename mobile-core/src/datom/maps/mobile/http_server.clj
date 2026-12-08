@@ -111,7 +111,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
 .acct-item:hover{background:#f8f9fa}
 .acct-item svg{flex:none;color:#444746;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .acct-foot{text-align:center;font-size:12px;color:#5f6368;padding-top:4px}
-.places-pill{position:absolute;left:12px;bottom:98px;z-index:500;background:rgba(255,255,255,.94);color:#202124;border:1px solid #dadce0;border-radius:16px;padding:5px 11px;font:600 12px inherit;box-shadow:0 2px 8px rgba(32,33,36,.16);cursor:pointer;display:flex;align-items:center;gap:6px}
+.places-pill{position:absolute;left:12px;bottom:96px;z-index:400;max-width:calc(100% - 80px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.94);color:#202124;border:1px solid #dadce0;border-radius:16px;padding:5px 11px;font:600 12px inherit;box-shadow:0 2px 8px rgba(32,33,36,.16);cursor:pointer;display:flex;align-items:center;gap:6px}
+.places-pill.hidden{display:none}
 .poi-lbl{background:rgba(255,255,255,.94);border:0;box-shadow:0 1px 4px rgba(0,0,0,.22);border-radius:6px;padding:1px 6px;font:600 11px system-ui,-apple-system,sans-serif;color:#202124;white-space:nowrap}
 .poi-lbl::before{display:none}
 .poi-dot-wrap{background:transparent;border:0}
@@ -494,6 +495,8 @@ function render(){
   } else {
     sh.classList.remove('open');
   }
+  const pillBtn = document.getElementById('placesPill');
+  if(pillBtn) pillBtn.classList.toggle('hidden', sh.classList.contains('open') || listEl.classList.contains('open') || drop.style.display === 'block');
 }
 const ATLS_ASSET_ID = 3804567837;
 const TREASURY_ADDRESS = '57NTVFQXZ6TQCVK4QR6EGXLRXKUZEOYQRBCTYIOW2CPX6UV64YARV33734';

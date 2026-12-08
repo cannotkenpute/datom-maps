@@ -500,12 +500,13 @@ DM_EXPORT void request_location(void){
   self.placesPill.translatesAutoresizingMaskIntoConstraints=NO;
   self.placesPill.backgroundColor=[UIColor.systemBackgroundColor colorWithAlphaComponent:0.94];
   self.placesPill.titleLabel.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+  self.placesPill.titleLabel.lineBreakMode=NSLineBreakByTruncatingTail;
   self.placesPill.contentEdgeInsets=UIEdgeInsetsMake(6,12,6,12);
   self.placesPill.layer.cornerRadius=16;
   self.placesPill.layer.shadowOpacity=.15;
   self.placesPill.layer.shadowRadius=6;
   self.placesPill.layer.shadowOffset=CGSizeMake(0,2);
-  [self.view addSubview:self.placesPill];
+  [self.view insertSubview:self.placesPill belowSubview:self.resultsScroll];
 
   self.measureBar=[UIView new];
   self.measureBar.translatesAutoresizingMaskIntoConstraints=NO;
@@ -599,7 +600,8 @@ DM_EXPORT void request_location(void){
     [zoom.bottomAnchor constraintEqualToAnchor:self.tabBar.topAnchor constant:-16],
     [zoom.widthAnchor constraintEqualToConstant:46],
     [self.placesPill.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:12],
-    [self.placesPill.bottomAnchor constraintEqualToAnchor:self.tabBar.topAnchor constant:-28],
+    [self.placesPill.trailingAnchor constraintLessThanOrEqualToAnchor:zoom.leadingAnchor constant:-10],
+    [self.placesPill.bottomAnchor constraintEqualToAnchor:self.tabBar.topAnchor constant:-10],
     [self.measureBar.topAnchor constraintEqualToAnchor:self.cats.bottomAnchor constant:8],
     [self.measureBar.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
     [self.dirPanel.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
@@ -1417,6 +1419,11 @@ DM_EXPORT void request_location(void){
   BOOL pinSheet = self.hasDroppedPinSheet && !(place||you||set||con);
   self.sheet.hidden=!(place||you||set||con||pinSheet);
   self.tabBar.hidden=place||you||set||con||pinSheet;
+  self.placesPill.hidden=!self.sheet.hidden || showRes;
+  if(self.lastPlacesCount == 0 && newMarkers.count){
+    self.lastPlacesCount = (NSInteger)newMarkers.count;
+    [self.placesPill setTitle:[NSString stringWithFormat:@"%lu places in view", (unsigned long)newMarkers.count] forState:UIControlStateNormal];
+  }
   for(UIView*v in self.sheetStack.arrangedSubviews){[self.sheetStack removeArrangedSubview:v];[v removeFromSuperview];}
   if(set){
     [self.sheetStack addArrangedSubview:[self label:@"Settings" size:24 weight:UIFontWeightBold]];
