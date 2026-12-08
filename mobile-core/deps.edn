@@ -1,3 +1,7 @@
 {:paths ["src" "test" "../ios/resources"]
  :aliases
- {:http {:extra-deps {io.github.cannotkenpute/jolt-http {:local/root "/Users/kingkendrew/Downloads/jolt-http"}}}}}
+ {:http {:extra-deps {io.github.cannotkenpute/jolt-http
+                      {:git/url "https://github.com/cannotkenpute/jolt-http"
+                       :git/sha "929dc89ad2c773d292c7cb21c048b3b91587b8a4"}}}
+  :http-local {:extra-deps {io.github.cannotkenpute/jolt-http
+                            {:local/root "../../jolt-http"}}}}}
