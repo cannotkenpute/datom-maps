@@ -356,6 +356,20 @@ static CGPoint OSMProjectExact(CLLocationCoordinate2D c, double z) {
     NSURL *url=[NSURL URLWithString:urlStr];
     NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:url];
     [req setValue:@"DatomMaps/1.0 (iOS; UIKit OSM renderer)" forHTTPHeaderField:@"User-Agent"];
+    // Show a previously viewed tile while NSURLSession validates its cache entry.
+    // Keep this lookup off the main thread because NSURLCache can read from disk.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSCachedURLResponse *entry = [OSMSession.configuration.URLCache cachedResponseForRequest:req];
+        UIImage *image = entry.data.length ? [UIImage imageWithData:entry.data] : nil;
+        UIImage *preview = image ? ([image imageByPreparingForDisplay] ?: image) : nil;
+        if (preview) dispatch_async(dispatch_get_main_queue(), ^{
+            if (view.tag != 2 && [view.superview isEqual:self.tileView] &&
+                [layerName isEqualToString:self.mapLayer ?: @"standard"]) {
+                view.image = preview;
+                view.tag = 1;
+            }
+        });
+    });
     [[OSMSession dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
         NSHTTPURLResponse *hr = [r isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)r : nil;
         UIImage *ready = nil;
