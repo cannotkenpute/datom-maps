@@ -1,5 +1,6 @@
 #import "OSMMapView.h"
 #import <CoreGraphics/CoreGraphics.h>
+#import <QuartzCore/QuartzCore.h>
 #import <ImageIO/ImageIO.h>
 
 extern void datom_mobile_log(const char *msg);

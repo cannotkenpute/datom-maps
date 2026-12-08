@@ -9,7 +9,7 @@ case "$output" in /*);; *) output="$caller/$output";; esac
 case "$jolt" in /*|*/*);; *) jolt=$(command -v "$jolt" 2>/dev/null || printf '%s' "$jolt");; esac
 dry=0; case $#:$* in 0:) ;; 1:--dry-run) dry=1;; *) die 'usage: build.sh [--dry-run]';; esac
 app="$output/DatomMaps.app"
-if [ "$dry" = 1 ]; then printf '%s\n' "project: $project" "Jolt: $jolt build -m datom.maps.ios-uikit-osm --boot small --opt --closed-world --no-trace --target tpb64l --target-pack $pack" "SDK: iphoneos (arm64)" "bundle: $app ($bundle)" "resources: $project/../ios/resources/places.json $project/../ios/resources/search.edn" "frameworks: Foundation UIKit CoreGraphics CoreLocation PhotosUI ImageIO Security"; exit 0; fi
+if [ "$dry" = 1 ]; then printf '%s\n' "project: $project" "Jolt: $jolt build -m datom.maps.ios-uikit-osm --boot small --opt --closed-world --no-trace --target tpb64l --target-pack $pack" "SDK: iphoneos (arm64)" "bundle: $app ($bundle)" "resources: $project/../ios/resources/places.json $project/../ios/resources/search.edn" "frameworks: Foundation UIKit CoreGraphics QuartzCore CoreLocation PhotosUI ImageIO Security AuthenticationServices"; exit 0; fi
 sdk=$(xcrun --sdk iphoneos --show-sdk-path) || die 'Full Xcode with the iPhoneOS SDK is required.'
 command -v "$jolt" >/dev/null || die 'Jolt not found; set JOLT=/path/to/jolt.'
 for f in link-libs libkernel.a petite.boot scheme.boot scheme.h xpatch lib/libffi.a; do [ -s "$pack/$f" ] || die "target pack missing $f at $pack"; done
@@ -24,7 +24,7 @@ xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisib
 xcrun --sdk iphoneos clang -target "$triple" -isysroot "$sdk" -fobjc-arc -fvisibility=default -Os -I"$project/../mobile-core/include" -c "$project/OSMMapView.m" -o "$work/OSMMapView.o"
 cd "$project"
 JOLT_TARGET_CC='xcrun --sdk iphoneos clang' JOLT_TARGET_ARCH_FLAG="-target $triple -isysroot '$sdk'" \
-JOLT_TARGET_LINK_LIBS="'$work/AppMain.o' '$work/OSMMapView.o' -L'$pack/lib' $(tr '\r\n' '  ' < "$pack/link-libs") -Wl,-dead_strip -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework CoreGraphics -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -framework AuthenticationServices -lobjc" \
+JOLT_TARGET_LINK_LIBS="'$work/AppMain.o' '$work/OSMMapView.o' -L'$pack/lib' $(tr '\r\n' '  ' < "$pack/link-libs") -Wl,-dead_strip -Wl,-export_dynamic -Wl,-no_adhoc_codesign -framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore -framework CoreLocation -framework PhotosUI -framework ImageIO -framework Security -framework AuthenticationServices -lobjc" \
  "$jolt" build -m datom.maps.ios-uikit-osm -o "$work/DatomMaps" --boot small --opt --closed-world --no-trace --target tpb64l --target-pack "$pack"
 cp "$work/DatomMaps" "$stage/DatomMaps"
 chmod +x "$stage/DatomMaps"
