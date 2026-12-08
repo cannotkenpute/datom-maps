@@ -94,7 +94,7 @@ class MainActivity : AppCompatActivity(), MobileCore.Listener {
     }
     private fun drawOverlays() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 36, 12, 0) }
-        val search = EditText(this).apply { hint = "Search places"; singleLine = true; setTextColor(Color.BLACK); setPadding(18, 8, 18, 8); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 36f }; elevation = 6f }
+        val search = EditText(this).apply { hint = "Search places"; setSingleLine(true); setTextColor(Color.BLACK); setPadding(18, 8, 18, 8); background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 36f }; elevation = 6f }
         search.layoutParams = LinearLayout.LayoutParams(0, 52, 1f)
         search.hint = "Search places worldwide"
         search.setOnEditorActionListener { v, _, _ -> dispatch(JSONObject().put("type", "search-submit").put("value", v.text.toString())); queryGlobal(v.text.toString()); true }
