@@ -112,7 +112,6 @@ datom-maps/
 │   └── ipa.sh                           # Packages unsigned ~9.2 MB DatomMaps-unsigned.ipa
 ├── ios/resources/                       # Seed catalog (places.json), search.edn, and app icons
 ├── android/                             # Native Android Kotlin + OSMDroid shell
-├── public/                              # Bundled @perawallet/connect browser SDK (pera-connect.js)
 └── .github/workflows/ios-uikit-osm.yml  # Automated macOS arm64 CI building the iOS IPA
 ```
 
@@ -205,7 +204,7 @@ jolt -A:http-local build \
 ./datom-maps-server 8788
 ```
 
-*(Note: Run `./datom-maps-server` from `mobile-core/` so relative paths to `../ios/resources/places.json` and `../public/pera-connect.js` resolve cleanly, and optionally set `DATOM_STORAGE_DIR="$HOME/.datom-maps"` to choose where local state is stored.)*
+*(Note: Run `./datom-maps-server` from `mobile-core/` so relative paths to `../ios/resources/places.json` and `../ios/resources/search.edn` resolve cleanly, and optionally set `DATOM_STORAGE_DIR="$HOME/.datom-maps"` to choose where local state is stored.)*
 
 ---
 

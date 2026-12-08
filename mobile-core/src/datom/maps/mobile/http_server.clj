@@ -178,7 +178,11 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;font-family:
 </div>
 <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>
 <script src=\"https://unpkg.com/algosdk@2.9.0/dist/browser/algosdk.min.js\"></script>
-<script src=\"/pera-connect.js\"></script>
+<script type=\"module\">
+import { PeraWalletConnect } from 'https://esm.sh/@perawallet/connect@1.4.2?bundle';
+window.PeraConnect = { PeraWalletConnect };
+if (window.reconnectPeraIfPresent) window.reconnectPeraIfPresent();
+</script>
 <script>
 const map = L.map('map', {zoomControl:true, attributionControl:false, worldCopyJump:true, zoomSnap:0.25, zoomDelta:1, wheelDebounceTime:40, inertia:true, inertiaDeceleration:3000}).setView([0, 0], 2);
 L.control.attribution({prefix:false, position:'bottomright'}).addTo(map);
@@ -1096,17 +1100,6 @@ boot().then(() => { scheduleGlobal(); reconnectPeraIfPresent(); });
       {:status 200
        :headers {"Content-Type" "text/html; charset=utf-8"}
        :body app-html}
-
-      (and (= method :get) (= path "/pera-connect.js"))
-      (let [f (java.io.File. "../public/pera-connect.js")]
-        (if (.exists f)
-          {:status 200
-           :headers {"Content-Type" "application/javascript; charset=utf-8"
-                     "Cache-Control" "public, max-age=3600"}
-           :body (slurp f :encoding "UTF-8")}
-          {:status 404
-           :headers {"Content-Type" "text/plain"}
-           :body "pera-connect.js not found"}))
 
       (and (= method :get) (= path "/view-model"))
       {:status 200
