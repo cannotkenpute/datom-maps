@@ -77,7 +77,7 @@ static void DMEvent(NSString*t,NSDictionary*f){
 @property(nonatomic,strong)UIWindow*window;@property(nonatomic,strong)DMRoot*root;
 @end
 @interface DMRoot:UIViewController<UISearchBarDelegate,CLLocationManagerDelegate,PHPickerViewControllerDelegate,ASWebAuthenticationPresentationContextProviding>
-@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;@property(nonatomic,strong)UILabel*toastLabel;@property(nonatomic)BOOL didPromptLocationOnLaunch;
+@property(nonatomic,strong)OSMMapView*map;@property(nonatomic,strong)UISearchBar*search;@property(nonatomic,strong)UIScrollView*cats;@property(nonatomic,strong)UIStackView*catStack;@property(nonatomic,strong)UIScrollView*resultsScroll;@property(nonatomic,strong)UIStackView*resultsStack;@property(nonatomic,strong)UIView*tabBar;@property(nonatomic,strong)UIView*sheet;@property(nonatomic,strong)UIStackView*sheetStack;@property(nonatomic,strong)CLLocationManager*location;@property(nonatomic,copy)NSDictionary*model;@property(nonatomic,copy)NSString*selectedID;@property(nonatomic)BOOL expanded;@property(nonatomic)BOOL localSettingsOpen;@property(nonatomic,strong)UILabel*logCopyStatus;@property(nonatomic,strong)ASWebAuthenticationSession*authSession;@property(nonatomic,strong)UIButton*profileBtn;@property(nonatomic,strong)UIStackView*settingsModalStack;@property(nonatomic,weak)UIViewController*settingsModalVC;@property(nonatomic)BOOL pickingProfilePhoto;@property(nonatomic,strong)NSCache<NSString*,UIImage*>*avatarCache;@property(nonatomic,strong)UILabel*toastLabel;@property(nonatomic)BOOL didPromptLocationOnLaunch;@property(nonatomic,copy)NSString*lastCatSig;@property(nonatomic,strong)NSMutableDictionary<NSString*,NSDictionary*>*livePlaces;
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 - (void)rebuildSettingsModal;
@@ -323,11 +323,15 @@ DM_EXPORT void request_location(void){
   self.map=[OSMMapView new];
   self.map.translatesAutoresizingMaskIntoConstraints=NO;
   [self.view addSubview:self.map];
-  self.map.selectionHandler=^(NSString*i){DMEvent(@"select-place",@{@"id":i});};
   __weak typeof(self) weakSelf = self;
+  self.map.selectionHandler=^(NSString*i){
+    NSDictionary *lp = weakSelf.livePlaces[i];
+    if(lp) DMEvent(@"sync-places", @{@"places":@[lp], @"lat":@(weakSelf.map.centerCoordinate.latitude), @"lng":@(weakSelf.map.centerCoordinate.longitude), @"zoom":@(weakSelf.map.zoomLevel)});
+    DMEvent(@"select-place",@{@"id":i});
+  };
   self.map.cameraHandler=^(CLLocationCoordinate2D c, NSInteger z){
     [NSObject cancelPreviousPerformRequestsWithTarget:weakSelf selector:@selector(syncCameraNow) object:nil];
-    [weakSelf performSelector:@selector(syncCameraNow) withObject:nil afterDelay:0.45];
+    [weakSelf performSelector:@selector(syncCameraNow) withObject:nil afterDelay:0.75];
   };
 
   self.search=[UISearchBar new];
@@ -542,10 +546,35 @@ DM_EXPORT void request_location(void){
   }
 }
 - (void)queryGlobal:(NSString*)q{
+  if(!self.livePlaces) self.livePlaces = [NSMutableDictionary new];
   CLLocationCoordinate2D c=self.map.centerCoordinate; double span=fmax(0.01,180.0/pow(2.0,MAX(1,self.map.zoomLevel-1)));
-  NSString *bbox=[NSString stringWithFormat:@"%.6f,%.6f,%.6f,%.6f",c.latitude-span,c.longitude-span,c.latitude+span,c.longitude+span];
-  NSURLComponents *parts=[NSURLComponents componentsWithString:@"https://68.183.229.229:8791/datoms/query"]; NSMutableArray *items=[NSMutableArray arrayWithObject:[NSURLQueryItem queryItemWithName:@"bbox" value:bbox]]; if(q.length)[items addObject:[NSURLQueryItem queryItemWithName:@"q" value:q]]; parts.queryItems=items;
-  [[NSURLSession.sharedSession dataTaskWithURL:parts.URL completionHandler:^(NSData*d,NSURLResponse*r,NSError*e){if(e||!d)return; id obj=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]; NSArray *places=[obj isKindOfClass:NSArray.class]?obj:([obj isKindOfClass:NSDictionary.class]?obj[@"places"]?:obj[@"results"]:nil); if([places isKindOfClass:NSArray.class]&&places.count) dispatch_async(dispatch_get_main_queue(),^{ DMEvent(@"sync-places",@{@"places":places}); });}] resume];
+  double s=fmax(-85.0,c.latitude-span), n=fmin(85.0,c.latitude+span), w=fmax(-180.0,c.longitude-span), e=fmin(180.0,c.longitude+span);
+  NSString *bbox=[NSString stringWithFormat:@"%.4f,%.4f,%.4f,%.4f",s,w,n,e];
+  NSURLComponents *parts=[NSURLComponents componentsWithString:@"https://68.183.229.229:8791/datoms/query"];
+  NSMutableArray *items=[NSMutableArray arrayWithObjects:[NSURLQueryItem queryItemWithName:@"bbox" value:bbox],[NSURLQueryItem queryItemWithName:@"limit" value:@"250"],nil];
+  if(q.length)[items addObject:[NSURLQueryItem queryItemWithName:@"q" value:q]];
+  parts.queryItems=items;
+  [[NSURLSession.sharedSession dataTaskWithURL:parts.URL completionHandler:^(NSData*d,NSURLResponse*r,NSError*err){
+    if(err||!d)return;
+    id obj=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+    NSArray *places=[obj isKindOfClass:NSArray.class]?obj:([obj isKindOfClass:NSDictionary.class]?obj[@"places"]?:obj[@"results"]:nil);
+    if(![places isKindOfClass:NSArray.class]||!places.count)return;
+    NSMutableArray *markers=[NSMutableArray arrayWithCapacity:places.count];
+    NSMutableDictionary *byId=[NSMutableDictionary dictionaryWithCapacity:places.count];
+    for(NSDictionary *p in places){
+      if(![p isKindOfClass:NSDictionary.class])continue;
+      NSString *pid=DMStr(p[@"id"]);
+      if(!pid.length)continue;
+      id lat=p[@"lat"], lng=p[@"lng"]?:p[@"lon"];
+      if(!lat||!lng)continue;
+      byId[pid]=p;
+      [markers addObject:@{@"id":pid,@"lat":lat,@"lng":lng,@"name":DMStr(p[@"name"])}];
+    }
+    dispatch_async(dispatch_get_main_queue(),^{
+      [self.livePlaces addEntriesFromDictionary:byId];
+      if(markers.count) self.map.markers = markers;
+    });
+  }] resume];
 }
 - (void)runSearchQuery:(NSString*)q{DMEvent(@"search",@{@"value":q?:@""});[self queryGlobal:q?:@""];}
 - (void)searchBar:(UISearchBar*)s textDidChange:(NSString*)q{
@@ -919,15 +948,20 @@ DM_EXPORT void request_location(void){
       }
     }
   }
-  for(UIView*v in self.catStack.arrangedSubviews){[self.catStack removeArrangedSubview:v];[v removeFromSuperview];}
-  UIButton *openNow=[self button:([top[@"open_now"] boolValue]?@"Open now ✓":@"Open now") action:@selector(topAction:)]; openNow.accessibilityIdentifier=@"open-now"; [self.catStack addArrangedSubview:openNow];
-  for(NSString *layer in @[@"standard",@"humanitarian",@"cycle"]){UIButton *lb=[self button:layer action:@selector(topAction:)];lb.accessibilityIdentifier=@"map-layer";lb.accessibilityValue=layer;[self.catStack addArrangedSubview:lb];}
-  for(NSString*n in ([top[@"categories"] isKindOfClass:NSArray.class]?top[@"categories"]:@[])){
-    UIButton*b=[self button:n action:@selector(category:)];
-    b.accessibilityIdentifier=n;
-    b.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    if([n isEqual:top[@"active_category"]]){b.backgroundColor=UIColor.systemBlueColor;[b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];}
-    [self.catStack addArrangedSubview:b];
+  NSArray *catsList = [top[@"categories"] isKindOfClass:NSArray.class] ? top[@"categories"] : @[];
+  NSString *catSig = [NSString stringWithFormat:@"%@|%@|%@|%lu", top[@"open_now"], top[@"active_category"], top[@"map_layer"], (unsigned long)catsList.count];
+  if(![catSig isEqualToString:self.lastCatSig]){
+    self.lastCatSig = catSig;
+    for(UIView*v in self.catStack.arrangedSubviews){[self.catStack removeArrangedSubview:v];[v removeFromSuperview];}
+    UIButton *openNow=[self button:([top[@"open_now"] boolValue]?@"Open now ✓":@"Open now") action:@selector(topAction:)]; openNow.accessibilityIdentifier=@"open-now"; [self.catStack addArrangedSubview:openNow];
+    for(NSString *layer in @[@"standard",@"humanitarian",@"cycle"]){UIButton *lb=[self button:layer action:@selector(topAction:)];lb.accessibilityIdentifier=@"map-layer";lb.accessibilityValue=layer;[self.catStack addArrangedSubview:lb];}
+    for(NSString*n in catsList){
+      UIButton*b=[self button:n action:@selector(category:)];
+      b.accessibilityIdentifier=n;
+      b.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+      if([n isEqual:top[@"active_category"]]){b.backgroundColor=UIColor.systemBlueColor;[b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];}
+      [self.catStack addArrangedSubview:b];
+    }
   }
   NSDictionary*map=m[@"map"]?:@{};
   self.map.mapLayer=DMStr(map[@"layer"]);
@@ -1112,8 +1146,6 @@ DM_EXPORT void request_location(void){
   }
 }
 - (void)syncCameraNow{
-  CLLocationCoordinate2D c=self.map.centerCoordinate;
-  DMEvent(@"map-camera",@{@"lat":@(c.latitude),@"lng":@(c.longitude),@"zoom":@(self.map.zoomLevel)});
   [self queryGlobal:@""];
 }
 - (ASPresentationAnchor)presentationAnchorForWebAuthenticationSession:(ASWebAuthenticationSession *)session{return self.view.window;}

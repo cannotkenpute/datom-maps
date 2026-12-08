@@ -35,8 +35,9 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 @implementation OSMMapView
 + (void)initialize {
     if (self != OSMMapView.class) return;
-    OSMTileCache = [NSCache new]; OSMTileCache.countLimit = 350;
+    OSMTileCache = [NSCache new]; OSMTileCache.countLimit = 600;
     NSURLSessionConfiguration *c = [NSURLSessionConfiguration defaultSessionConfiguration];
+    c.HTTPMaximumConnectionsPerHost = 8;
     c.HTTPAdditionalHeaders = @{@"User-Agent": @"DatomMaps/1.0 (iOS; UIKit OSM renderer)"};
     c.requestCachePolicy = NSURLRequestUseProtocolCachePolicy;
     c.URLCache = [[NSURLCache alloc] initWithMemoryCapacity:16*1024*1024 diskCapacity:80*1024*1024 diskPath:@"osm-tiles"];
@@ -140,22 +141,38 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 - (void)panned:(UIPanGestureRecognizer *)g {
     CGPoint t = [g translationInView:self];
     if (g.state == UIGestureRecognizerStateBegan) {
-        [self.canvas.layer removeAllAnimations];
-        self.canvas.transform = CGAffineTransformIdentity;
+        CALayer *pres = self.canvas.layer.presentationLayer;
+        if (pres && !CGAffineTransformIsIdentity(pres.affineTransform)) {
+            CGAffineTransform cur = pres.affineTransform;
+            [self.canvas.layer removeAllAnimations];
+            double n = pow(2, self.zoomLevel);
+            CGPoint origin = OSMProject(self.centerCoordinate, self.zoomLevel);
+            double x = origin.x - cur.tx, y = origin.y - cur.ty;
+            double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
+            double merc = M_PI * (1.0 - 2.0 * y / (OSMTileSize * n));
+            double lat = atan(sinh(merc)) * 180.0 / M_PI;
+            self.canvas.transform = CGAffineTransformIdentity;
+            self.centerCoordinate = CLLocationCoordinate2DMake(lat, lon);
+            [self redraw];
+        } else {
+            [self.canvas.layer removeAllAnimations];
+            self.canvas.transform = CGAffineTransformIdentity;
+        }
         self.panOrigin = OSMProject(self.centerCoordinate, self.zoomLevel);
     } else if (g.state == UIGestureRecognizerStateChanged) {
         self.canvas.transform = CGAffineTransformMakeTranslation(t.x, t.y);
     } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
         CGPoint v = [g velocityInView:self];
-        CGFloat dx = t.x + MAX(-180.0, MIN(180.0, v.x * 0.14));
-        CGFloat dy = t.y + MAX(-180.0, MIN(180.0, v.y * 0.14));
+        CGFloat dx = t.x + MAX(-220.0, MIN(220.0, v.x * 0.16));
+        CGFloat dy = t.y + MAX(-220.0, MIN(220.0, v.y * 0.16));
         double n = pow(2, self.zoomLevel), x = self.panOrigin.x - dx, y = self.panOrigin.y - dy;
         double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
         double merc = M_PI * (1.0 - 2.0 * y / (OSMTileSize * n));
         double lat = atan(sinh(merc)) * 180.0 / M_PI;
-        [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+        [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
             self.canvas.transform = CGAffineTransformMakeTranslation(dx, dy);
         } completion:^(BOOL finished) {
+            if (!finished) return;
             self.canvas.transform = CGAffineTransformIdentity;
             self.centerCoordinate = CLLocationCoordinate2DMake(lat, lon);
             [self redraw];
