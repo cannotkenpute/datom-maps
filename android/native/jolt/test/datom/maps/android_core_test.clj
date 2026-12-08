@@ -135,7 +135,8 @@
       (let [bad (event "share" payload)]
         (is (string? (:error bad)))
         (is (nil? (:share bad)))))
-    (is (= good (dissoc (event "share" {:id "nope"}) :error)))))
+    (let [before-invalid (event "start" {})]
+      (is (= before-invalid (dissoc (event "share" {:id "nope"}) :error))))))
 
 (deftest config-event-exposes-osm-tile-policy
   (is (= 0 (core/start places-path search-path)))
