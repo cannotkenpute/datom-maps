@@ -97,6 +97,13 @@ jobs:
           "$bin" --version
           dirname "$bin" >> "$GITHUB_PATH"
 
+      - name: Run Android Jolt core tests
+        working-directory: android/native/jolt
+        shell: bash
+        run: |
+          set -euxo pipefail
+          jolt -M -m datom.maps.android-core-test
+
       - name: Build Chez bionic target pack (tarm64le, API 26)
         working-directory: android-host
         run: |
