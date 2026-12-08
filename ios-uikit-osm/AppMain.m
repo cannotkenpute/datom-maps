@@ -880,7 +880,16 @@ DM_EXPORT void request_location(void){
     [self.location requestWhenInUseAuthorization];
     [self.location startUpdatingLocation];
   } else if(st == kCLAuthorizationStatusAuthorizedWhenInUse || st == kCLAuthorizationStatusAuthorizedAlways){
-    [self showToast:@"Locating…"];
+    self.lastLocationApplyTime = 0;
+    CLLocation *cached = self.location.location;
+    if(cached && cached.horizontalAccuracy > 0 && fabs(cached.timestamp.timeIntervalSinceNow) < 120.0){
+      [self.map setUserLocation:cached.coordinate accuracy:cached.horizontalAccuracy];
+      [self.map flyToCoordinate:cached.coordinate zoom:17];
+      [self showToast:[NSString stringWithFormat:@"Located (±%.0f m)", MAX(1.0, cached.horizontalAccuracy)]];
+      [self syncCameraNow];
+    } else {
+      [self showToast:@"Locating…"];
+    }
     [self.location startUpdatingLocation];
     [self.location requestLocation];
   } else {

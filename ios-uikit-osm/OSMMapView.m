@@ -89,18 +89,17 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 - (void)recenterOn:(CLLocationCoordinate2D)c { self.centerCoordinate=c; [self redraw]; }
 - (void)flyToCoordinate:(CLLocationCoordinate2D)c zoom:(NSInteger)z {
     NSInteger targetZ = MIN(19, MAX(2, z));
-    BOOL zoomingIn = targetZ > self.zoomLevel;
-    [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
-        self.canvas.transform = zoomingIn ? CGAffineTransformMakeScale(1.6, 1.6) : CGAffineTransformIdentity;
-        self.canvas.alpha = 0.88;
-    } completion:^(BOOL finished) {
+    [self.canvas.layer removeAllAnimations];
+    self.canvas.transform = CGAffineTransformIdentity;
+    self.canvas.alpha = 1.0;
+    self.centerCoordinate = c;
+    self.zoomLevel = targetZ;
+    [self redraw];
+    self.canvas.transform = CGAffineTransformMakeScale(0.88, 0.88);
+    [UIView animateWithDuration:0.24 delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
         self.canvas.transform = CGAffineTransformIdentity;
-        self.canvas.alpha = 1.0;
-        self.centerCoordinate = c;
-        self.zoomLevel = targetZ;
-        [self redraw];
-        if (self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
-    }];
+    } completion:nil];
+    if (self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
 }
 - (void)setUserLocation:(CLLocationCoordinate2D)c accuracy:(CLLocationAccuracy)acc {
     self.hasUserLocation = YES;
