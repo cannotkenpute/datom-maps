@@ -395,16 +395,31 @@ DM_EXPORT void request_location(void){
   self.tabBar=[UIView new];
   self.tabBar.translatesAutoresizingMaskIntoConstraints=NO;
   self.tabBar.backgroundColor=UIColor.systemBackgroundColor;
-  self.tabBar.layer.cornerRadius=22;
+  self.tabBar.layer.cornerRadius=24;
+  self.tabBar.layer.shadowOpacity=.16;
+  self.tabBar.layer.shadowRadius=10;
+  self.tabBar.layer.shadowOffset=CGSizeMake(0,3);
   [self.view addSubview:self.tabBar];
   UIStackView*tabs=[UIStackView new];
   tabs.axis=UILayoutConstraintAxisHorizontal;
   tabs.distribution=UIStackViewDistributionFillEqually;
+  tabs.spacing=6;
   tabs.translatesAutoresizingMaskIntoConstraints=NO;
   [self.tabBar addSubview:tabs];
   NSArray*titles=@[@"Explore",@"You",@"Contribute"];
   NSArray*icons=@[@"map",@"person.circle",@"plus.circle"];
-  for(int i=0;i<3;i++){UIButton*b=[self button:titles[i] action:@selector(tab:)];[b setImage:[UIImage systemImageNamed:icons[i]] forState:UIControlStateNormal];b.tag=i;[tabs addArrangedSubview:b];}
+  for(int i=0;i<3;i++){
+    UIButton*b=[self button:titles[i] action:@selector(tab:)];
+    [b setImage:[UIImage systemImageNamed:icons[i]] forState:UIControlStateNormal];
+    b.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    b.titleLabel.adjustsFontSizeToFitWidth=YES;
+    b.titleLabel.minimumScaleFactor=0.75;
+    b.contentEdgeInsets=UIEdgeInsetsMake(6,8,6,8);
+    b.imageEdgeInsets=UIEdgeInsetsMake(0,0,0,5);
+    b.layer.cornerRadius=18;
+    b.tag=i;
+    [tabs addArrangedSubview:b];
+  }
 
   self.sheet=[UIView new];
   self.sheet.translatesAutoresizingMaskIntoConstraints=NO;
@@ -459,10 +474,10 @@ DM_EXPORT void request_location(void){
   UIButton *zIn=[self button:@"" action:@selector(zoomIn:)], *zOut=[self button:@"" action:@selector(zoomOut:)], *zLoc=[self button:@"" action:@selector(recenter:)];
   [zIn setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
   [zOut setImage:[UIImage systemImageNamed:@"minus"] forState:UIControlStateNormal];
-  [zLoc setImage:[UIImage systemImageNamed:@"location"] forState:UIControlStateNormal];
+  [zLoc setImage:[UIImage systemImageNamed:@"location.fill"] forState:UIControlStateNormal];
   for(UIButton *zb in @[zIn,zOut,zLoc]){
     zb.backgroundColor=UIColor.systemBackgroundColor;
-    zb.tintColor=UIColor.labelColor;
+    zb.tintColor=(zb == zLoc) ? UIColor.systemBlueColor : UIColor.labelColor;
     zb.contentEdgeInsets=UIEdgeInsetsZero;
     zb.layer.cornerRadius=23;
     zb.layer.shadowOpacity=.16;
@@ -975,13 +990,41 @@ DM_EXPORT void request_location(void){
   if(![catSig isEqualToString:self.lastCatSig]){
     self.lastCatSig = catSig;
     for(UIView*v in self.catStack.arrangedSubviews){[self.catStack removeArrangedSubview:v];[v removeFromSuperview];}
-    UIButton *openNow=[self button:([top[@"open_now"] boolValue]?@"Open now ✓":@"Open now") action:@selector(topAction:)]; openNow.accessibilityIdentifier=@"open-now"; [self.catStack addArrangedSubview:openNow];
-    for(NSString *layer in @[@"standard",@"humanitarian",@"cycle"]){UIButton *lb=[self button:layer action:@selector(topAction:)];lb.accessibilityIdentifier=@"map-layer";lb.accessibilityValue=layer;[self.catStack addArrangedSubview:lb];}
+    BOOL openOn = [top[@"open_now"] boolValue];
+    UIButton *openNow=[self button:(openOn?@"Open now ✓":@"Open now") action:@selector(topAction:)];
+    openNow.accessibilityIdentifier=@"open-now";
+    openNow.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    openNow.contentEdgeInsets=UIEdgeInsetsMake(6,13,6,13);
+    openNow.layer.cornerRadius=18;
+    openNow.backgroundColor=openOn?UIColor.systemBlueColor:UIColor.systemBackgroundColor;
+    [openNow setTitleColor:openOn?UIColor.whiteColor:UIColor.labelColor forState:UIControlStateNormal];
+    openNow.layer.shadowOpacity=.12; openNow.layer.shadowRadius=4; openNow.layer.shadowOffset=CGSizeMake(0,1);
+    [self.catStack addArrangedSubview:openNow];
+    NSString *curLayer = DMStr(top[@"map_layer"]);
+    if(!curLayer.length) curLayer = @"standard";
+    for(NSString *layer in @[@"standard",@"humanitarian",@"cycle"]){
+      BOOL activeLayer = [layer isEqualToString:curLayer];
+      UIButton *lb=[self button:layer.capitalizedString action:@selector(topAction:)];
+      lb.accessibilityIdentifier=@"map-layer";
+      lb.accessibilityValue=layer;
+      lb.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      lb.contentEdgeInsets=UIEdgeInsetsMake(6,13,6,13);
+      lb.layer.cornerRadius=18;
+      lb.backgroundColor=activeLayer?UIColor.systemBlueColor:UIColor.systemBackgroundColor;
+      [lb setTitleColor:activeLayer?UIColor.whiteColor:UIColor.labelColor forState:UIControlStateNormal];
+      lb.layer.shadowOpacity=.12; lb.layer.shadowRadius=4; lb.layer.shadowOffset=CGSizeMake(0,1);
+      [self.catStack addArrangedSubview:lb];
+    }
     for(NSString*n in catsList){
+      BOOL activeCat = [n isEqual:top[@"active_category"]];
       UIButton*b=[self button:n action:@selector(category:)];
       b.accessibilityIdentifier=n;
-      b.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-      if([n isEqual:top[@"active_category"]]){b.backgroundColor=UIColor.systemBlueColor;[b setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];}
+      b.titleLabel.font=[UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      b.contentEdgeInsets=UIEdgeInsetsMake(6,13,6,13);
+      b.layer.cornerRadius=18;
+      b.backgroundColor=activeCat?UIColor.systemBlueColor:UIColor.systemBackgroundColor;
+      [b setTitleColor:activeCat?UIColor.whiteColor:UIColor.labelColor forState:UIControlStateNormal];
+      b.layer.shadowOpacity=.12; b.layer.shadowRadius=4; b.layer.shadowOffset=CGSizeMake(0,1);
       [self.catStack addArrangedSubview:b];
     }
   }
@@ -997,6 +1040,7 @@ DM_EXPORT void request_location(void){
   for(UIButton*b in buttons){
     BOOL on=[ids[b.tag] isEqual:bar[@"active_tab"]];
     b.backgroundColor=on?UIColor.systemBlueColor:UIColor.clearColor;
+    b.tintColor=on?UIColor.whiteColor:UIColor.secondaryLabelColor;
     [b setTitleColor:on?UIColor.whiteColor:UIColor.labelColor forState:UIControlStateNormal];
   }
   NSDictionary*ps=m[@"place_sheet"]?:@{},*ys=m[@"you_sheet"]?:@{},*ss=m[@"settings_sheet"]?:@{},*cs=m[@"contribute_sheet"]?:@{};
@@ -1044,6 +1088,9 @@ DM_EXPORT void request_location(void){
     for(NSString*t in @[@"Directions",@"Share",([ps[@"saved"] boolValue]?@"Saved":@"Save"),@"Contribute"]){
       UIButton*b = [t isEqual:@"Directions"] ? [self primaryButton:t action:@selector(placeAction:) color:UIColor.systemBlueColor] : [self button:t action:@selector(placeAction:)];
       b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+      b.titleLabel.adjustsFontSizeToFitWidth = YES;
+      b.titleLabel.minimumScaleFactor = 0.72;
+      b.contentEdgeInsets = UIEdgeInsetsMake(9, 6, 9, 6);
       [a addArrangedSubview:b];
     }
     [self.sheetStack addArrangedSubview:a];
