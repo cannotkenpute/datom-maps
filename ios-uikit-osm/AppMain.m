@@ -81,6 +81,7 @@ static void DMEvent(NSString*t,NSDictionary*f){
 - (void)render:(NSDictionary*)m;
 - (void)openSettings:(id)x;
 - (void)rebuildSettingsModal;
+- (void)triggerStartupLocation;
 @end
 
 DM_EXPORT void view_model_updated(const char*j){
@@ -535,14 +536,24 @@ DM_EXPORT void request_location(void){
     if(j)[self render:DMJSON(j)];
   }
   if(!self.didPromptLocationOnLaunch){
-    self.didPromptLocationOnLaunch = YES;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      [self ensureLocationManager];
-      if(self.location.authorizationStatus == kCLAuthorizationStatusNotDetermined){
-        DMLog(@"viewDidAppear requesting WhenInUse location authorization");
-        [self.location requestWhenInUseAuthorization];
-      }
-    });
+    [self triggerStartupLocation];
+  }
+}
+- (void)triggerStartupLocation{
+  if(self.didPromptLocationOnLaunch) return;
+  if(UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+  self.didPromptLocationOnLaunch = YES;
+  [self ensureLocationManager];
+  CLAuthorizationStatus st = self.location.authorizationStatus;
+  DMLog(@"triggerStartupLocation auth=%d", (int)st);
+  if(st == kCLAuthorizationStatusNotDetermined){
+    [self showToast:@"Requesting location permission…"];
+    [self.location requestWhenInUseAuthorization];
+  } else if(st == kCLAuthorizationStatusAuthorizedWhenInUse || st == kCLAuthorizationStatusAuthorizedAlways){
+    [self.location startUpdatingLocation];
+    [self.location requestLocation];
+  } else {
+    [self triggerLocationRequest];
   }
 }
 - (void)queryGlobal:(NSString*)q{
@@ -908,7 +919,11 @@ DM_EXPORT void request_location(void){
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager*)m{
   CLAuthorizationStatus st=m.authorizationStatus;
   DMLog(@"locationManagerDidChangeAuthorization auth=%d", (int)st);
-  if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
+  if(st==kCLAuthorizationStatusNotDetermined){
+    if(UIApplication.sharedApplication.applicationState == UIApplicationStateActive){
+      [m requestWhenInUseAuthorization];
+    }
+  } else if(st==kCLAuthorizationStatusAuthorizedWhenInUse||st==kCLAuthorizationStatusAuthorizedAlways){
     [m startUpdatingLocation];
     [m requestLocation];
   }
@@ -1306,6 +1321,12 @@ DM_EXPORT void request_location(void){
     });
   }
   return YES;
+}
+- (void)applicationDidBecomeActive:(UIApplication*)app{
+  DMLog(@"applicationDidBecomeActive");
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    [self.root triggerStartupLocation];
+  });
 }
 - (BOOL)application:(UIApplication*)app openURL:(NSURL*)url options:(NSDictionary*)opts{
   if([url.scheme isEqual:@"datom-maps"]){
