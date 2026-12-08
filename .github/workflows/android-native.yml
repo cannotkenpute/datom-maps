@@ -81,20 +81,38 @@ jobs:
         id: pack-cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/raylib-android/pack/tarm64le-api26
-          key: chez-android-pack-tarm64le-api26-v10.4.1-ndk27.2.12479018
+          path: |
+            ~/.cache/raylib-android/pack/tarm64le-api26
+            ~/.cache/raylib-android/host-chez
+          key: chez-android-pack-tarm64le-api26-v10.4.1-ndk27.2.12479018-v2
 
       - name: Build Chez Android target pack
         run: |
           set -euo pipefail
           pack="$HOME/.cache/raylib-android/pack/tarm64le-api26"
-          if [ ! -f "$pack/link-libs" ]; then
+          host_chez="$HOME/.cache/raylib-android/host-chez"
+          if [ ! -f "$pack/link-libs" ] || [ ! -x "$host_chez/bin/chez" ]; then
             git clone --depth 1 https://github.com/jlt-commons/raylib-android "$RUNNER_TEMP/raylib-android"
             cd "$RUNNER_TEMP/raylib-android"
             sed -i 's/find "\$1\/toolchains\/llvm\/prebuilt" -name "\$2" -type f/find -L "$1\/toolchains\/llvm\/prebuilt" -name "$2" -type f/' tools/android/common.sh
             API=26 ANDROID_NDK_HOME="$ANDROID_NDK_HOME" ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" sh tools/android/pack.sh
+            chez_src="$HOME/.cache/raylib-android/chez-v10.4.1"
+            mkdir -p "$host_chez/bin" "$host_chez/boot"
+            cp "$chez_src/ta6le/bin/ta6le/scheme" "$host_chez/bin/scheme"
+            cp "$chez_src/ta6le/boot/ta6le/petite.boot" "$chez_src/ta6le/boot/ta6le/scheme.boot" "$host_chez/boot/"
+            cat > "$host_chez/bin/chez" <<'EOF'
+          #!/bin/sh
+          dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+          exec "$dir/bin/scheme" -b "$dir/boot/petite.boot" -b "$dir/boot/scheme.boot" "$@"
+          EOF
+            chmod 755 "$host_chez/bin/scheme" "$host_chez/bin/chez"
           fi
           test -s "$pack/link-libs" && test -s "$pack/scheme.h" && test -s "$pack/libkernel.a"
+          test -x "$host_chez/bin/chez"
+          "$host_chez/bin/chez" --version
+          printf '(display "chez-script-ok\n")\n' > "$RUNNER_TEMP/check-chez.ss"
+          "$host_chez/bin/chez" --script "$RUNNER_TEMP/check-chez.ss"
+          echo "$host_chez/bin" >> "$GITHUB_PATH"
           echo "JOLT_TARGET_PACK=$pack" >> "$GITHUB_ENV"
 
       - name: Build Jolt shared library
