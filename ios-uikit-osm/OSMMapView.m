@@ -9,7 +9,7 @@ static const CGFloat OSMTileSize = 256.0;
 static NSCache<NSString *, UIImage *> *OSMTileCache;
 static NSURLSession *OSMSession;
 
-static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
+static CGPoint OSMProjectExact(CLLocationCoordinate2D c, double z) {
     double n = pow(2.0, z), lat = MIN(85.05112878, MAX(-85.05112878, c.latitude));
     double x = (c.longitude + 180.0) / 360.0 * n;
     double r = lat * M_PI / 180.0;
@@ -17,9 +17,12 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     return CGPointMake(x * OSMTileSize, y * OSMTileSize);
 }
 
-@interface OSMMapView () <UIGestureRecognizerDelegate>
+@interface OSMMapView ()
 @property(nonatomic,strong) UIView *canvas;
-@property(nonatomic,strong) UIView *underlaySnapshot;
+@property(nonatomic,strong) UIView *tileView;
+@property(nonatomic) double exactZoom;
+@property(nonatomic) double pinchStartZoom;
+@property(nonatomic) NSInteger renderedTileZ;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, UIImageView *> *tiles;
 @property(nonatomic,strong) NSMutableSet<NSString *> *inFlight;
 @property(nonatomic,strong) NSMutableDictionary<NSString *, UIButton *> *pins;
@@ -62,10 +65,15 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         self.canvas=[UIView new];
         self.canvas.clipsToBounds=NO;
         [self addSubview:self.canvas];
+        self.tileView=[UIView new];
+        self.tileView.clipsToBounds=NO;
+        self.tileView.userInteractionEnabled=NO;
+        [self.canvas addSubview:self.tileView];
         self.tiles=[NSMutableDictionary new];
         self.inFlight=[NSMutableSet new];
         self.pins=[NSMutableDictionary new];
-        self.zoomLevel=2;
+        self.exactZoom=2.0;
+        _zoomLevel=2;
         self.centerCoordinate=CLLocationCoordinate2DMake(0,0);
         self.attribution=[UILabel new];
         self.attribution.text=@"© datom.maps";
@@ -79,10 +87,9 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         self.attribution.textAlignment=NSTextAlignmentCenter;
         [self addSubview:self.attribution];
         UIPanGestureRecognizer *pan=[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)];
-        pan.delegate = self;
+        pan.maximumNumberOfTouches = 1;
         [self addGestureRecognizer:pan];
         UIPinchGestureRecognizer *pinch=[[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(pinched:)];
-        pinch.delegate = self;
         [self addGestureRecognizer:pinch];
         UITapGestureRecognizer *dbl=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTapped:)];
         dbl.numberOfTapsRequired=2;
@@ -98,13 +105,14 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     }
     return self;
 }
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return ([g isKindOfClass:UIPanGestureRecognizer.class] && [other isKindOfClass:UIPinchGestureRecognizer.class]) ||
-           ([g isKindOfClass:UIPinchGestureRecognizer.class] && [other isKindOfClass:UIPanGestureRecognizer.class]);
+- (void)setZoomLevel:(NSInteger)zoomLevel {
+    _zoomLevel = MIN(19, MAX(2, zoomLevel));
+    self.exactZoom = (double)_zoomLevel;
 }
 - (CLLocationCoordinate2D)coordinateForPoint:(CGPoint)pt {
-    CGPoint center = OSMProject(self.centerCoordinate, self.zoomLevel);
-    double n = pow(2.0, self.zoomLevel);
+    double z = self.exactZoom > 0 ? self.exactZoom : (double)self.zoomLevel;
+    CGPoint center = OSMProjectExact(self.centerCoordinate, z);
+    double n = pow(2.0, z);
     double x = center.x + (pt.x - self.bounds.size.width / 2.0);
     double y = center.y + (pt.y - self.bounds.size.height / 2.0);
     double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
@@ -112,26 +120,13 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     double lat = atan(sinh(merc)) * 180.0 / M_PI;
     return CLLocationCoordinate2DMake(MAX(-85.0, MIN(85.0, lat)), lon);
 }
-- (void)captureUnderlayWithTransform:(CGAffineTransform)tr {
-    [self.underlaySnapshot removeFromSuperview];
-    UIView *snap = [self.canvas snapshotViewAfterScreenUpdates:NO];
-    if (!snap) return;
-    snap.frame = self.bounds;
-    snap.transform = tr;
-    snap.userInteractionEnabled = NO;
-    [self insertSubview:snap belowSubview:self.canvas];
-    self.underlaySnapshot = snap;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (self.underlaySnapshot == snap) {
-            [UIView animateWithDuration:0.15 animations:^{ snap.alpha = 0; } completion:^(BOOL f){ [snap removeFromSuperview]; if (self.underlaySnapshot == snap) self.underlaySnapshot = nil; }];
-        }
-    });
-}
 - (void)layoutSubviews {
     [super layoutSubviews];
     if (CGAffineTransformIsIdentity(self.canvas.transform) && !CGSizeEqualToSize(self.bounds.size, self.lastLayoutSize)) {
         self.lastLayoutSize = self.bounds.size;
         self.canvas.frame = self.bounds;
+        self.tileView.transform = CGAffineTransformIdentity;
+        self.tileView.frame = self.bounds;
         [self redraw];
     }
 }
@@ -185,29 +180,54 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     [self redraw];
 }
 - (void)zoomBy:(NSInteger)d {
-    NSInteger next = MIN(19, MAX(2, self.zoomLevel + d));
-    if (next == self.zoomLevel) return;
-    CGFloat s = (next > self.zoomLevel) ? 2.0 : 0.5;
-    [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+    double cur = self.exactZoom > 0 ? self.exactZoom : (double)self.zoomLevel;
+    double next = MIN(19.0, MAX(2.0, round(cur) + d));
+    if (fabs(next - cur) < 0.05) return;
+    CGFloat s = pow(2.0, next - cur);
+    [self.canvas.layer removeAllAnimations];
+    [UIView animateWithDuration:0.20 delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
         self.canvas.transform = CGAffineTransformMakeScale(s, s);
     } completion:^(BOOL finished) {
-        [self captureUnderlayWithTransform:self.canvas.transform];
+        if (!finished) return;
         self.canvas.transform = CGAffineTransformIdentity;
-        self.zoomLevel = next;
+        self.exactZoom = next;
+        _zoomLevel = (NSInteger)llround(next);
         [self redraw];
         if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
     }];
 }
 - (void)doubleTapped:(UITapGestureRecognizer *)g {
     CGPoint pt = [g locationInView:self];
-    CLLocationCoordinate2D target = [self coordinateForPoint:pt];
-    NSInteger next = MIN(19, self.zoomLevel + 1);
-    if (next == self.zoomLevel) return;
-    [self captureUnderlayWithTransform:CGAffineTransformMakeScale(2.0, 2.0)];
-    self.centerCoordinate = target;
-    self.zoomLevel = next;
-    [self redraw];
-    if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
+    CGPoint mid = CGPointMake(self.bounds.size.width / 2.0, self.bounds.size.height / 2.0);
+    double cur = self.exactZoom > 0 ? self.exactZoom : (double)self.zoomLevel;
+    double next = MIN(19.0, cur + 1.0);
+    if (next <= cur + 0.01) return;
+    CLLocationCoordinate2D anchor = [self coordinateForPoint:pt];
+    CGFloat s = pow(2.0, next - cur);
+    CGFloat tx = (mid.x - pt.x) * (s - 1.0) / 1.0; // keep pt visually zooming toward center
+    CGAffineTransform tr = CGAffineTransformTranslate(CGAffineTransformMakeTranslation(pt.x - mid.x, pt.y - mid.y), 0, 0);
+    tr = CGAffineTransformScale(tr, s, s);
+    tr = CGAffineTransformTranslate(tr, -(pt.x - mid.x), -(pt.y - mid.y));
+    (void)tx;
+    [self.canvas.layer removeAllAnimations];
+    [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.canvas.transform = tr;
+    } completion:^(BOOL finished) {
+        if (!finished) return;
+        self.canvas.transform = CGAffineTransformIdentity;
+        self.exactZoom = next;
+        _zoomLevel = (NSInteger)llround(next);
+        CGPoint anchorPx = OSMProjectExact(anchor, next);
+        double n = pow(2.0, next);
+        double cx = anchorPx.x - (pt.x - mid.x);
+        double cy = anchorPx.y - (pt.y - mid.y);
+        double lon = cx / (OSMTileSize * n) * 360.0 - 180.0;
+        double merc = M_PI * (1.0 - 2.0 * cy / (OSMTileSize * n));
+        double lat = atan(sinh(merc)) * 180.0 / M_PI;
+        self.centerCoordinate = CLLocationCoordinate2DMake(MAX(-85.0, MIN(85.0, lat)), lon);
+        [self redraw];
+        if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
+    }];
 }
 - (void)twoFingerTapped:(UITapGestureRecognizer *)g { [self zoomBy:-1]; }
 - (void)pinched:(UIPinchGestureRecognizer *)g {
@@ -215,48 +235,48 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     CGPoint mid = CGPointMake(self.bounds.size.width / 2.0, self.bounds.size.height / 2.0);
     if (g.state == UIGestureRecognizerStateBegan) {
         [self.canvas.layer removeAllAnimations];
+        self.canvas.transform = CGAffineTransformIdentity;
         self.pinchFocal = loc;
         self.pinchAnchorCoord = [self coordinateForPoint:loc];
+        self.pinchStartZoom = self.exactZoom > 0 ? self.exactZoom : (double)self.zoomLevel;
     } else if (g.state == UIGestureRecognizerStateChanged) {
-        CGFloat s = MAX(0.35, MIN(3.5, g.scale));
-        CGFloat fx = self.pinchFocal.x - mid.x;
-        CGFloat fy = self.pinchFocal.y - mid.y;
-        CGAffineTransform tr = CGAffineTransformMakeTranslation(fx * (1.0 - s), fy * (1.0 - s));
+        double rawScale = MAX(0.15, MIN(6.0, g.scale));
+        double clampedZoom = MIN(19.5, MAX(2.0, self.pinchStartZoom + log2(rawScale)));
+        CGFloat s = pow(2.0, clampedZoom - self.pinchStartZoom);
+        CGFloat dx = (loc.x - mid.x) - s * (self.pinchFocal.x - mid.x);
+        CGFloat dy = (loc.y - mid.y) - s * (self.pinchFocal.y - mid.y);
+        CGAffineTransform tr = CGAffineTransformMakeTranslation(dx, dy);
         tr = CGAffineTransformScale(tr, s, s);
         self.canvas.transform = tr;
     } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
-        CGFloat s = MAX(0.35, MIN(3.5, g.scale));
-        NSInteger dz = (NSInteger)llround(log2(s));
-        if (dz != 0) {
-            NSInteger nextZ = MIN(19, MAX(2, self.zoomLevel + dz));
-            [self captureUnderlayWithTransform:self.canvas.transform];
-            self.canvas.transform = CGAffineTransformIdentity;
-            self.zoomLevel = nextZ;
-            CGPoint anchorPx = OSMProject(self.pinchAnchorCoord, nextZ);
-            double n = pow(2.0, nextZ);
-            double cx = anchorPx.x - (self.pinchFocal.x - mid.x);
-            double cy = anchorPx.y - (self.pinchFocal.y - mid.y);
-            double lon = cx / (OSMTileSize * n) * 360.0 - 180.0;
-            double merc = M_PI * (1.0 - 2.0 * cy / (OSMTileSize * n));
-            double lat = atan(sinh(merc)) * 180.0 / M_PI;
-            self.centerCoordinate = CLLocationCoordinate2DMake(MAX(-85.0, MIN(85.0, lat)), lon);
-            [self redraw];
-            if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
-        } else {
-            [UIView animateWithDuration:0.15 animations:^{ self.canvas.transform = CGAffineTransformIdentity; }];
-        }
+        double rawScale = MAX(0.15, MIN(6.0, g.scale));
+        double nextZ = MIN(19.5, MAX(2.0, self.pinchStartZoom + log2(rawScale)));
+        self.canvas.transform = CGAffineTransformIdentity;
+        self.exactZoom = nextZ;
+        _zoomLevel = MIN(19, MAX(2, (NSInteger)llround(nextZ)));
+        CGPoint anchorPx = OSMProjectExact(self.pinchAnchorCoord, nextZ);
+        double n = pow(2.0, nextZ);
+        double cx = anchorPx.x - (loc.x - mid.x);
+        double cy = anchorPx.y - (loc.y - mid.y);
+        double lon = cx / (OSMTileSize * n) * 360.0 - 180.0;
+        double merc = M_PI * (1.0 - 2.0 * cy / (OSMTileSize * n));
+        double lat = atan(sinh(merc)) * 180.0 / M_PI;
+        self.centerCoordinate = CLLocationCoordinate2DMake(MAX(-85.0, MIN(85.0, lat)), lon);
+        [self redraw];
+        if(self.cameraHandler) self.cameraHandler(self.centerCoordinate, self.zoomLevel);
         g.scale = 1.0;
     }
 }
 - (void)panned:(UIPanGestureRecognizer *)g {
     CGPoint t = [g translationInView:self];
+    double z = self.exactZoom > 0 ? self.exactZoom : (double)self.zoomLevel;
     if (g.state == UIGestureRecognizerStateBegan) {
         CALayer *pres = self.canvas.layer.presentationLayer;
         if (pres && !CGAffineTransformIsIdentity(pres.affineTransform)) {
             CGAffineTransform cur = pres.affineTransform;
             [self.canvas.layer removeAllAnimations];
-            double n = pow(2, self.zoomLevel);
-            CGPoint origin = OSMProject(self.centerCoordinate, self.zoomLevel);
+            double n = pow(2.0, z);
+            CGPoint origin = OSMProjectExact(self.centerCoordinate, z);
             double x = origin.x - cur.tx, y = origin.y - cur.ty;
             double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
             double merc = M_PI * (1.0 - 2.0 * y / (OSMTileSize * n));
@@ -268,16 +288,16 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
             [self.canvas.layer removeAllAnimations];
             self.canvas.transform = CGAffineTransformIdentity;
         }
-        self.panOrigin = OSMProject(self.centerCoordinate, self.zoomLevel);
+        self.panOrigin = OSMProjectExact(self.centerCoordinate, z);
     } else if (g.state == UIGestureRecognizerStateChanged) {
         if (fabs(t.x) > 180.0 || fabs(t.y) > 180.0) {
-            double n = pow(2, self.zoomLevel), x = self.panOrigin.x - t.x, y = self.panOrigin.y - t.y;
+            double n = pow(2.0, z), x = self.panOrigin.x - t.x, y = self.panOrigin.y - t.y;
             double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
             double merc = M_PI * (1.0 - 2.0 * y / (OSMTileSize * n));
             double lat = atan(sinh(merc)) * 180.0 / M_PI;
             self.canvas.transform = CGAffineTransformIdentity;
             self.centerCoordinate = CLLocationCoordinate2DMake(MAX(-85.0, MIN(85.0, lat)), lon);
-            self.panOrigin = OSMProject(self.centerCoordinate, self.zoomLevel);
+            self.panOrigin = OSMProjectExact(self.centerCoordinate, z);
             [g setTranslation:CGPointZero inView:self];
             [self redraw];
         } else {
@@ -287,7 +307,7 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         CGPoint v = [g velocityInView:self];
         CGFloat dx = t.x + MAX(-240.0, MIN(240.0, v.x * 0.16));
         CGFloat dy = t.y + MAX(-240.0, MIN(240.0, v.y * 0.16));
-        double n = pow(2, self.zoomLevel), x = self.panOrigin.x - dx, y = self.panOrigin.y - dy;
+        double n = pow(2.0, z), x = self.panOrigin.x - dx, y = self.panOrigin.y - dy;
         double lon = x / (OSMTileSize * n) * 360.0 - 180.0;
         double merc = M_PI * (1.0 - 2.0 * y / (OSMTileSize * n));
         double lat = atan(sinh(merc)) * 180.0 / M_PI;
@@ -303,14 +323,24 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     }
 }
 - (void)requestTileZ:(NSInteger)z x:(NSInteger)x y:(NSInteger)y image:(UIImageView *)view {
-    if (view.image != nil) return;
+    if (view.tag == 2 && view.image != nil) return;
     NSInteger n=1<<z; x=((x%n)+n)%n; if(y<0||y>=n)return;
-    NSString *key=[NSString stringWithFormat:@"%@/%ld/%ld/%ld",self.mapLayer ?: @"standard",(long)z,(long)x,(long)y];
+    NSString *layerName = self.mapLayer ?: @"standard";
+    NSString *key=[NSString stringWithFormat:@"%@/%ld/%ld/%ld",layerName,(long)z,(long)x,(long)y];
     UIImage *cached=[OSMTileCache objectForKey:key];
-    if(cached){view.image=cached;return;}
+    if(cached){view.image=cached;view.tag=2;return;}
+    if(view.image == nil && z > 2){
+        NSString *pkey=[NSString stringWithFormat:@"%@/%ld/%ld/%ld",layerName,(long)(z-1),(long)(x>>1),(long)(y>>1)];
+        UIImage *parent=[OSMTileCache objectForKey:pkey];
+        if(parent && parent.CGImage){
+            size_t pw = CGImageGetWidth(parent.CGImage), ph = CGImageGetHeight(parent.CGImage);
+            CGRect crop = CGRectMake((x & 1) * (pw/2.0), (y & 1) * (ph/2.0), pw/2.0, ph/2.0);
+            CGImageRef sub = CGImageCreateWithImageInRect(parent.CGImage, crop);
+            if(sub){ view.image = [UIImage imageWithCGImage:sub]; view.tag = 1; CGImageRelease(sub); }
+        }
+    }
     if([self.inFlight containsObject:key]) return;
     [self.inFlight addObject:key];
-    NSString *layerName = self.mapLayer ?: @"standard";
     NSString *urlStr = nil;
     if ([layerName isEqual:@"satellite"]) {
         urlStr = [NSString stringWithFormat:@"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/%ld/%ld/%ld", (long)z, (long)y, (long)x];
@@ -338,22 +368,54 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         }
         dispatch_async(dispatch_get_main_queue(),^{
             [self.inFlight removeObject:key];
-            if(ready && [view.superview isEqual:self.canvas]) view.image = ready;
+            if(ready && [view.superview isEqual:self.tileView]){ view.image = ready; view.tag = 2; }
         });
     }] resume];
 }
 - (void)redraw {
     if(self.bounds.size.width<1||self.bounds.size.height<1)return;
-    CGPoint center=OSMProject(self.centerCoordinate,self.zoomLevel); NSInteger n=1<<self.zoomLevel; NSInteger minX=floor((center.x-self.bounds.size.width/2)/OSMTileSize)-1, maxX=floor((center.x+self.bounds.size.width/2)/OSMTileSize)+1, minY=floor((center.y-self.bounds.size.height/2)/OSMTileSize)-1, maxY=floor((center.y+self.bounds.size.height/2)/OSMTileSize)+1; NSMutableSet *keep=[NSMutableSet new];
-    for(NSInteger x=minX;x<=maxX;x++)for(NSInteger y=minY;y<=maxY;y++){ NSInteger tx=((x%n)+n)%n; NSString *key=[NSString stringWithFormat:@"%ld/%ld/%ld",(long)self.zoomLevel,(long)tx,(long)y]; [keep addObject:key]; UIImageView *v=self.tiles[key]; if(!v){v=[[UIImageView alloc]initWithFrame:CGRectZero];v.contentMode=UIViewContentModeScaleToFill;v.backgroundColor=self.darkMap?[UIColor colorWithWhite:.16 alpha:1]:[UIColor colorWithWhite:.92 alpha:1];v.alpha=self.darkMap?0.72:1.0;[self.canvas insertSubview:v atIndex:0];self.tiles[key]=v;} v.frame=CGRectMake(x*OSMTileSize-center.x+self.bounds.size.width/2,y*OSMTileSize-center.y+self.bounds.size.height/2,OSMTileSize,OSMTileSize); [self requestTileZ:self.zoomLevel x:x y:y image:v]; }
-    for(NSString *k in self.tiles.allKeys.copy)if(![keep containsObject:k]){[self.tiles[k]removeFromSuperview];[self.tiles removeObjectForKey:k];}
+    double ez = self.exactZoom > 0 ? self.exactZoom : (double)self.zoomLevel;
+    NSInteger tileZ = MIN(19, MAX(2, (NSInteger)llround(ez)));
+    CGFloat fracScale = pow(2.0, ez - (double)tileZ);
+    self.tileView.transform = CGAffineTransformIdentity;
+    self.tileView.frame = self.bounds;
+    CGPoint tileCenter = OSMProjectExact(self.centerCoordinate, (double)tileZ);
+    NSInteger n = 1 << tileZ;
+    CGFloat halfW = (self.bounds.size.width / 2.0) / MAX(0.5, fracScale);
+    CGFloat halfH = (self.bounds.size.height / 2.0) / MAX(0.5, fracScale);
+    NSInteger minX = floor((tileCenter.x - halfW) / OSMTileSize) - 1, maxX = floor((tileCenter.x + halfW) / OSMTileSize) + 1;
+    NSInteger minY = floor((tileCenter.y - halfH) / OSMTileSize) - 1, maxY = floor((tileCenter.y + halfH) / OSMTileSize) + 1;
+    NSMutableSet *keep = [NSMutableSet new];
+    for(NSInteger x = minX; x <= maxX; x++) for(NSInteger y = minY; y <= maxY; y++){
+        NSInteger tx = ((x % n) + n) % n;
+        NSString *key = [NSString stringWithFormat:@"%ld/%ld/%ld", (long)tileZ, (long)tx, (long)y];
+        [keep addObject:key];
+        UIImageView *v = self.tiles[key];
+        if(!v){
+            v = [[UIImageView alloc] initWithFrame:CGRectZero];
+            v.contentMode = UIViewContentModeScaleToFill;
+            v.backgroundColor = self.darkMap ? [UIColor colorWithWhite:.16 alpha:1] : [UIColor colorWithWhite:.92 alpha:1];
+            v.alpha = self.darkMap ? 0.72 : 1.0;
+            [self.tileView addSubview:v];
+            self.tiles[key] = v;
+        }
+        v.frame = CGRectMake(x * OSMTileSize - tileCenter.x + self.bounds.size.width / 2.0,
+                             y * OSMTileSize - tileCenter.y + self.bounds.size.height / 2.0,
+                             OSMTileSize, OSMTileSize);
+        [self requestTileZ:tileZ x:x y:y image:v];
+    }
+    for(NSString *k in self.tiles.allKeys.copy) if(![keep containsObject:k]){ [self.tiles[k] removeFromSuperview]; [self.tiles removeObjectForKey:k]; }
+    self.tileView.transform = CGAffineTransformMakeScale(fracScale, fracScale);
+    [self.canvas sendSubviewToBack:self.tileView];
+
+    CGPoint center = OSMProjectExact(self.centerCoordinate, ez);
     NSMutableSet *keepPins=[NSMutableSet new];
     NSMutableDictionary<NSString *, NSMutableArray<NSDictionary *> *> *groups=[NSMutableDictionary new];
     CGFloat w = self.bounds.size.width, h = self.bounds.size.height;
     for(NSDictionary *m in self.markers){
         NSString *pid=[m[@"id"] isKindOfClass:NSString.class]?m[@"id"]:@""; if(!pid.length)continue;
         CLLocationCoordinate2D c=CLLocationCoordinate2DMake([m[@"lat"] doubleValue],[m[@"lng"] doubleValue]);
-        CGPoint p=OSMProject(c,self.zoomLevel);
+        CGPoint p=OSMProjectExact(c, ez);
         CGPoint screen=CGPointMake(p.x-center.x+w/2,p.y-center.y+h/2);
         if(screen.x < -50 || screen.x > w + 50 || screen.y < -50 || screen.y > h + 50) continue;
         NSString *cell=[NSString stringWithFormat:@"%ld:%ld",(long)floor(screen.x/44),(long)floor(screen.y/44)];
@@ -387,7 +449,7 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         BOOL first = YES;
         for (NSValue *val in self.routeCoords) {
             CGPoint ll = [val CGPointValue];
-            CGPoint pp = OSMProject(CLLocationCoordinate2DMake(ll.x, ll.y), self.zoomLevel);
+            CGPoint pp = OSMProjectExact(CLLocationCoordinate2DMake(ll.x, ll.y), ez);
             CGPoint sp = CGPointMake(pp.x - center.x + w/2, pp.y - center.y + h/2);
             if (first) { [rp moveToPoint:sp]; first = NO; } else { [rp addLineToPoint:sp]; }
         }
@@ -421,7 +483,7 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         BOOL first = YES;
         for (NSValue *val in self.measureCoords) {
             CGPoint ll = [val CGPointValue];
-            CGPoint pp = OSMProject(CLLocationCoordinate2DMake(ll.x, ll.y), self.zoomLevel);
+            CGPoint pp = OSMProjectExact(CLLocationCoordinate2DMake(ll.x, ll.y), ez);
             CGPoint sp = CGPointMake(pp.x - center.x + w/2, pp.y - center.y + h/2);
             if (first) { [mp moveToPoint:sp]; first = NO; } else { [mp addLineToPoint:sp]; }
         }
@@ -439,7 +501,7 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     }
     // Dropped pin
     if (self.hasDroppedPin) {
-        CGPoint dp = OSMProject(self.droppedPinCoord, self.zoomLevel);
+        CGPoint dp = OSMProjectExact(self.droppedPinCoord, ez);
         CGPoint ds = CGPointMake(dp.x - center.x + w/2, dp.y - center.y + h/2);
         if (!self.droppedPinView) {
             UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"mappin.circle.fill"]];
@@ -456,9 +518,9 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         [self.canvas bringSubviewToFront:self.droppedPinView];
     }
     if(self.hasUserLocation){
-        CGPoint up = OSMProject(self.userCoord, self.zoomLevel);
+        CGPoint up = OSMProjectExact(self.userCoord, ez);
         CGPoint us = CGPointMake(up.x - center.x + w/2, up.y - center.y + h/2);
-        double metersPerPx = 156543.03392 * cos(self.userCoord.latitude * M_PI / 180.0) / pow(2.0, self.zoomLevel);
+        double metersPerPx = 156543.03392 * cos(self.userCoord.latitude * M_PI / 180.0) / pow(2.0, ez);
         CGFloat ringR = MAX(18.0, MIN(90.0, self.userAccuracy / MAX(0.1, metersPerPx)));
         if(!self.userAccRing){
             self.userAccRing = [UIView new];
