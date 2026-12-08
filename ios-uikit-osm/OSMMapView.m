@@ -24,6 +24,14 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 @property(nonatomic,strong) NSMutableDictionary<NSString *, UIButton *> *pins;
 @property(nonatomic,strong) UIView *userDot;
 @property(nonatomic,strong) UIView *userAccRing;
+@property(nonatomic,strong) CAShapeLayer *routeCasingLayer;
+@property(nonatomic,strong) CAShapeLayer *routeLayer;
+@property(nonatomic,strong) CAShapeLayer *measureLayer;
+@property(nonatomic,strong) UIView *droppedPinView;
+@property(nonatomic,copy) NSArray<NSValue *> *routeCoords;
+@property(nonatomic,copy) NSArray<NSValue *> *measureCoords;
+@property(nonatomic) BOOL hasDroppedPin;
+@property(nonatomic) CLLocationCoordinate2D droppedPinCoord;
 @property(nonatomic) BOOL hasUserLocation;
 @property(nonatomic) CLLocationCoordinate2D userCoord;
 @property(nonatomic) CLLocationAccuracy userAccuracy;
@@ -78,6 +86,11 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         UITapGestureRecognizer *dbl=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTapped:)];
         dbl.numberOfTapsRequired=2;
         [self addGestureRecognizer:dbl];
+        UITapGestureRecognizer *singleTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(singleTapped:)];
+        singleTap.numberOfTapsRequired=1;
+        [singleTap requireGestureRecognizerToFail:dbl];
+        singleTap.cancelsTouchesInView=NO;
+        [self addGestureRecognizer:singleTap];
         UITapGestureRecognizer *twoFingerTap=[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(twoFingerTapped:)];
         twoFingerTap.numberOfTouchesRequired=2;
         [self addGestureRecognizer:twoFingerTap];
@@ -122,7 +135,33 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     }
 }
 - (void)setMarkers:(NSArray<NSDictionary *> *)markers { _markers=[markers copy] ?: @[]; [self redraw]; }
-- (void)setMapLayer:(NSString *)mapLayer { NSString *next=[@[@"standard",@"humanitarian",@"cycle"] containsObject:mapLayer] ? [mapLayer copy] : @"standard"; if([_mapLayer isEqualToString:next]) return; _mapLayer=next; [self.tiles removeAllObjects]; [self redraw]; }
+- (void)setMapLayer:(NSString *)mapLayer {
+    NSString *next = [@[@"standard",@"satellite",@"terrain",@"humanitarian",@"cycle"] containsObject:mapLayer] ? [mapLayer copy] : @"standard";
+    if ([_mapLayer isEqualToString:next]) return;
+    _mapLayer = next;
+    for (UIView *v in self.tiles.allValues) [v removeFromSuperview];
+    [self.tiles removeAllObjects];
+    [self redraw];
+}
+- (void)setDarkMap:(BOOL)darkMap {
+    _darkMap = darkMap;
+    self.backgroundColor = darkMap ? [UIColor colorWithWhite:0.12 alpha:1] : [UIColor colorWithRed:.91 green:.93 blue:.91 alpha:1];
+    for (UIImageView *v in self.tiles.allValues) v.alpha = darkMap ? 0.72 : 1.0;
+}
+- (void)setRouteCoordinates:(NSArray<NSValue *> *)coords { self.routeCoords = [coords copy]; [self redraw]; }
+- (void)setMeasureCoordinates:(NSArray<NSValue *> *)coords { self.measureCoords = [coords copy]; [self redraw]; }
+- (void)setDroppedPin:(CLLocationCoordinate2D)coordinate visible:(BOOL)visible {
+    self.hasDroppedPin = visible;
+    self.droppedPinCoord = coordinate;
+    if (!visible) { [self.droppedPinView removeFromSuperview]; self.droppedPinView = nil; }
+    [self redraw];
+}
+- (void)singleTapped:(UITapGestureRecognizer *)g {
+    CGPoint pt = [g locationInView:self];
+    UIView *hit = [self hitTest:pt withEvent:nil];
+    if ([hit isKindOfClass:UIButton.class] || hit == self.attribution) return;
+    if (self.mapTapHandler) self.mapTapHandler([self coordinateForPoint:pt]);
+}
 - (void)recenterOn:(CLLocationCoordinate2D)c { self.centerCoordinate=c; [self redraw]; }
 - (void)flyToCoordinate:(CLLocationCoordinate2D)c zoom:(NSInteger)z {
     NSInteger targetZ = MIN(19, MAX(2, z));
@@ -270,8 +309,20 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
     if(cached){view.image=cached;return;}
     if([self.inFlight containsObject:key]) return;
     [self.inFlight addObject:key];
-    NSString *base=[(self.mapLayer ?: @"standard") isEqual:@"humanitarian"]?@"https://tile.openstreetmap.fr/hot":([(self.mapLayer ?: @"standard") isEqual:@"cycle"]?@"https://tile.openstreetmap.fr/cycle":@"https://tile.openstreetmap.org");
-    NSURL *url=[NSURL URLWithString:[NSString stringWithFormat:@"%@/%ld/%ld/%ld.png",base,(long)z,(long)x,(long)y]];
+    NSString *layerName = self.mapLayer ?: @"standard";
+    NSString *urlStr = nil;
+    if ([layerName isEqual:@"satellite"]) {
+        urlStr = [NSString stringWithFormat:@"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/%ld/%ld/%ld", (long)z, (long)y, (long)x];
+    } else if ([layerName isEqual:@"terrain"]) {
+        urlStr = [NSString stringWithFormat:@"https://tile.opentopomap.org/%ld/%ld/%ld.png", (long)z, (long)x, (long)y];
+    } else if ([layerName isEqual:@"humanitarian"]) {
+        urlStr = [NSString stringWithFormat:@"https://tile.openstreetmap.fr/hot/%ld/%ld/%ld.png", (long)z, (long)x, (long)y];
+    } else if ([layerName isEqual:@"cycle"]) {
+        urlStr = [NSString stringWithFormat:@"https://tile.openstreetmap.fr/cycle/%ld/%ld/%ld.png", (long)z, (long)x, (long)y];
+    } else {
+        urlStr = [NSString stringWithFormat:@"https://tile.openstreetmap.org/%ld/%ld/%ld.png", (long)z, (long)x, (long)y];
+    }
+    NSURL *url=[NSURL URLWithString:urlStr];
     NSMutableURLRequest *req=[NSMutableURLRequest requestWithURL:url];
     [req setValue:@"DatomMaps/1.0 (iOS; UIKit OSM renderer)" forHTTPHeaderField:@"User-Agent"];
     [[OSMSession dataTaskWithRequest:req completionHandler:^(NSData *d,NSURLResponse *r,NSError *e){
@@ -293,7 +344,7 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
 - (void)redraw {
     if(self.bounds.size.width<1||self.bounds.size.height<1)return;
     CGPoint center=OSMProject(self.centerCoordinate,self.zoomLevel); NSInteger n=1<<self.zoomLevel; NSInteger minX=floor((center.x-self.bounds.size.width/2)/OSMTileSize)-1, maxX=floor((center.x+self.bounds.size.width/2)/OSMTileSize)+1, minY=floor((center.y-self.bounds.size.height/2)/OSMTileSize)-1, maxY=floor((center.y+self.bounds.size.height/2)/OSMTileSize)+1; NSMutableSet *keep=[NSMutableSet new];
-    for(NSInteger x=minX;x<=maxX;x++)for(NSInteger y=minY;y<=maxY;y++){ NSInteger tx=((x%n)+n)%n; NSString *key=[NSString stringWithFormat:@"%ld/%ld/%ld",(long)self.zoomLevel,(long)tx,(long)y]; [keep addObject:key]; UIImageView *v=self.tiles[key]; if(!v){v=[[UIImageView alloc]initWithFrame:CGRectZero];v.contentMode=UIViewContentModeScaleToFill;v.backgroundColor=[UIColor colorWithWhite:.92 alpha:1];[self.canvas insertSubview:v atIndex:0];self.tiles[key]=v;} v.frame=CGRectMake(x*OSMTileSize-center.x+self.bounds.size.width/2,y*OSMTileSize-center.y+self.bounds.size.height/2,OSMTileSize,OSMTileSize); [self requestTileZ:self.zoomLevel x:x y:y image:v]; }
+    for(NSInteger x=minX;x<=maxX;x++)for(NSInteger y=minY;y<=maxY;y++){ NSInteger tx=((x%n)+n)%n; NSString *key=[NSString stringWithFormat:@"%ld/%ld/%ld",(long)self.zoomLevel,(long)tx,(long)y]; [keep addObject:key]; UIImageView *v=self.tiles[key]; if(!v){v=[[UIImageView alloc]initWithFrame:CGRectZero];v.contentMode=UIViewContentModeScaleToFill;v.backgroundColor=self.darkMap?[UIColor colorWithWhite:.16 alpha:1]:[UIColor colorWithWhite:.92 alpha:1];v.alpha=self.darkMap?0.72:1.0;[self.canvas insertSubview:v atIndex:0];self.tiles[key]=v;} v.frame=CGRectMake(x*OSMTileSize-center.x+self.bounds.size.width/2,y*OSMTileSize-center.y+self.bounds.size.height/2,OSMTileSize,OSMTileSize); [self requestTileZ:self.zoomLevel x:x y:y image:v]; }
     for(NSString *k in self.tiles.allKeys.copy)if(![keep containsObject:k]){[self.tiles[k]removeFromSuperview];[self.tiles removeObjectForKey:k];}
     NSMutableSet *keepPins=[NSMutableSet new];
     NSMutableDictionary<NSString *, NSMutableArray<NSDictionary *> *> *groups=[NSMutableDictionary new];
@@ -329,6 +380,80 @@ static CGPoint OSMProject(CLLocationCoordinate2D c, NSInteger z) {
         b.accessibilityValue=[NSString stringWithFormat:@"%.8f,%.8f",coord.x,coord.y];
     }
     for(NSString *k in self.pins.allKeys.copy)if(![keepPins containsObject:k]){[self.pins[k] removeFromSuperview];[self.pins removeObjectForKey:k];}
+    // Route polyline (white casing + Google Maps blue)
+    if (self.routeCoords.count >= 2) {
+        UIBezierPath *rp = [UIBezierPath bezierPath];
+        BOOL first = YES;
+        for (NSValue *val in self.routeCoords) {
+            CGPoint ll = [val CGPointValue];
+            CGPoint pp = OSMProject(CLLocationCoordinate2DMake(ll.x, ll.y), self.zoomLevel);
+            CGPoint sp = CGPointMake(pp.x - center.x + w/2, pp.y - center.y + h/2);
+            if (first) { [rp moveToPoint:sp]; first = NO; } else { [rp addLineToPoint:sp]; }
+        }
+        if (!self.routeCasingLayer) {
+            self.routeCasingLayer = [CAShapeLayer layer];
+            self.routeCasingLayer.fillColor = UIColor.clearColor.CGColor;
+            self.routeCasingLayer.strokeColor = UIColor.whiteColor.CGColor;
+            self.routeCasingLayer.lineWidth = 9.0;
+            self.routeCasingLayer.lineCap = kCALineCapRound;
+            self.routeCasingLayer.lineJoin = kCALineJoinRound;
+            [self.canvas.layer addSublayer:self.routeCasingLayer];
+        }
+        if (!self.routeLayer) {
+            self.routeLayer = [CAShapeLayer layer];
+            self.routeLayer.fillColor = UIColor.clearColor.CGColor;
+            self.routeLayer.strokeColor = [UIColor colorWithRed:0.10 green:0.45 blue:0.91 alpha:1].CGColor;
+            self.routeLayer.lineWidth = 5.5;
+            self.routeLayer.lineCap = kCALineCapRound;
+            self.routeLayer.lineJoin = kCALineJoinRound;
+            [self.canvas.layer addSublayer:self.routeLayer];
+        }
+        self.routeCasingLayer.path = rp.CGPath;
+        self.routeLayer.path = rp.CGPath;
+    } else {
+        [self.routeCasingLayer removeFromSuperlayer]; self.routeCasingLayer = nil;
+        [self.routeLayer removeFromSuperlayer]; self.routeLayer = nil;
+    }
+    // Measure distance dashed polyline
+    if (self.measureCoords.count >= 2) {
+        UIBezierPath *mp = [UIBezierPath bezierPath];
+        BOOL first = YES;
+        for (NSValue *val in self.measureCoords) {
+            CGPoint ll = [val CGPointValue];
+            CGPoint pp = OSMProject(CLLocationCoordinate2DMake(ll.x, ll.y), self.zoomLevel);
+            CGPoint sp = CGPointMake(pp.x - center.x + w/2, pp.y - center.y + h/2);
+            if (first) { [mp moveToPoint:sp]; first = NO; } else { [mp addLineToPoint:sp]; }
+        }
+        if (!self.measureLayer) {
+            self.measureLayer = [CAShapeLayer layer];
+            self.measureLayer.fillColor = UIColor.clearColor.CGColor;
+            self.measureLayer.strokeColor = UIColor.labelColor.CGColor;
+            self.measureLayer.lineWidth = 3.0;
+            self.measureLayer.lineDashPattern = @[@6, @6];
+            [self.canvas.layer addSublayer:self.measureLayer];
+        }
+        self.measureLayer.path = mp.CGPath;
+    } else {
+        [self.measureLayer removeFromSuperlayer]; self.measureLayer = nil;
+    }
+    // Dropped pin
+    if (self.hasDroppedPin) {
+        CGPoint dp = OSMProject(self.droppedPinCoord, self.zoomLevel);
+        CGPoint ds = CGPointMake(dp.x - center.x + w/2, dp.y - center.y + h/2);
+        if (!self.droppedPinView) {
+            UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"mappin.circle.fill"]];
+            iv.tintColor = UIColor.systemRedColor;
+            iv.backgroundColor = UIColor.whiteColor;
+            iv.layer.cornerRadius = 15;
+            iv.layer.shadowOpacity = 0.35;
+            iv.layer.shadowRadius = 4;
+            iv.userInteractionEnabled = NO;
+            [self.canvas addSubview:iv];
+            self.droppedPinView = iv;
+        }
+        self.droppedPinView.frame = CGRectMake(ds.x - 15, ds.y - 30, 30, 30);
+        [self.canvas bringSubviewToFront:self.droppedPinView];
+    }
     if(self.hasUserLocation){
         CGPoint up = OSMProject(self.userCoord, self.zoomLevel);
         CGPoint us = CGPointMake(up.x - center.x + w/2, up.y - center.y + h/2);
