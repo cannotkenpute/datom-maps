@@ -380,11 +380,20 @@ public final class MapsActivity extends Activity {
     }
 
     private void bindCore() {
+        final byte[] placesAsset;
+        final byte[] searchAsset;
+        try {
+            placesAsset = readAsset("places.json");
+            searchAsset = readAsset("search.edn");
+        } catch (IOException e) {
+            message(coreNotice, "Offline catalog couldn’t load");
+            return;
+        }
         CORE.execute(() -> {
             try {
                 if (!coreStarted) {
-                    File places = copyAsset("places.json");
-                    File searchIndex = copyAsset("search.edn");
+                    File places = writeAsset("places.json", placesAsset);
+                    File searchIndex = writeAsset("search.edn", searchAsset);
                     if (NativeCore.start(places.getAbsolutePath(), searchIndex.getAbsolutePath()) != 0) {
                         throw new IOException("Native catalog rejected");
                     }
@@ -409,12 +418,20 @@ public final class MapsActivity extends Activity {
         });
     }
 
-    private File copyAsset(String name) throws IOException {
-        File file = new File(getFilesDir(), name);
-        try (InputStream input = getAssets().open(name); FileOutputStream output = new FileOutputStream(file)) {
+    private byte[] readAsset(String name) throws IOException {
+        try (InputStream input = getAssets().open(name);
+             java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            return output.toByteArray();
+        }
+    }
+
+    private File writeAsset(String name, byte[] contents) throws IOException {
+        File file = new File(getFilesDir(), name);
+        try (FileOutputStream output = new FileOutputStream(file)) {
+            output.write(contents);
         }
         return file;
     }
