@@ -37,6 +37,9 @@
     ;; the retry budget is controlled solely by the configured attempt count.
     (assert (= {:retry? true :delay-ms 1000}
                (basemap/tile-retry-policy (assoc config :tile-retry-count 3) 3 599 false)))
+    ;; Longer configured retry budgets still honor the hard 2-second backoff cap.
+    (assert (= {:retry? true :delay-ms 2000}
+               (basemap/tile-retry-policy (assoc config :tile-retry-count 5) 5 503 false)))
     (assert (false? (basemap/retryable-failure? 600 false)))
     (assert (false? (basemap/retryable-failure? 499 false)))
     (assert (true? (basemap/retryable-failure? 429 false)))
