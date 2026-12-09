@@ -12,6 +12,15 @@
   (json/read-str (core/event type (json/write-str args)) :key-fn keyword))
 (defn ids [places] (mapv :id places))
 
+(deftest android-tile-config-is-jolt-owned
+  (is (= (assoc basemap/config :user-agent "DatomMaps/1.0 (Android; world.datom.maps)")
+         (:config (event "config" {}))))
+  (let [before (:category (event "start" {}))]
+    (event "config" {})
+    (is (= before (:category (event "start" {})))))
+  (is (= "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+         (:tile-template (:config (event "config" {}))))))
+
 (deftest real-catalog-start-and-search
   (is (= 0 (core/start places-path search-path)))
   (let [{:keys [tab query category categories results pins selected]} (event "start" {})]
