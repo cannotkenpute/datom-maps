@@ -26,6 +26,9 @@
     (assert (= 250 (basemap/retry-delay-ms config 1)))
     (assert (= 500 (basemap/retry-delay-ms config 2)))
     (assert (= 2000 (basemap/retry-delay-ms config 4)))
+    ;; Large retry counters must saturate without integer overflow.
+    (assert (= 2000 (basemap/retry-delay-ms config 100000)))
+    (assert (= 2000 (basemap/retry-delay-ms (assoc config :tile-retry-base-delay-ms 3000) 1)))
     ;; Policy: retries bounded by :tile-retry-count; permanent failures never retried.
     (assert (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 503 false)))
     (assert (= {:retry? true :delay-ms 500} (basemap/tile-retry-policy config 2 nil true)))

@@ -25,9 +25,16 @@
   "Exponential backoff starting at :tile-retry-base-delay-ms, doubling each
   attempt and clamped at 2s. `attempt` is 1-based (the first retry is 1)."
   [config attempt]
-  (min (* (get config :tile-retry-base-delay-ms 250)
-          (long (Math/pow 2 (dec attempt))))
-       2000))
+  (let [base (get config :tile-retry-base-delay-ms 250)
+        cap-attempt (if (>= base 2000)
+                      1
+                      (inc (long (Math/ceil (/ (Math/log (/ 2000 base))
+                                                (Math/log 2))))))]
+    ;; Once the cap is reached, stop before exponentiation/casting can overflow
+    ;; for a long-lived or malformed retry counter.
+    (if (>= attempt cap-attempt)
+      2000
+      (min (* base (long (Math/pow 2 (dec attempt)))) 2000))))
 
 (defn tile-retry-policy
   "Decide whether to retry a failed tile load. `attempt` is the 1-based retry
