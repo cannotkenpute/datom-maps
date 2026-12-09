@@ -213,6 +213,16 @@
           forward (core/cluster-pins pins [0 0 12 12])
           reversed (core/cluster-pins (reverse pins) [0 0 12 12])]
       (is (= forward reversed)))
+    ;; A wrapped antimeridian viewport must keep longitude cells near both
+    ;; edges instead of treating the viewport's wide numeric span as zoomed out.
+    (let [wrapped-bounds [0 170 10 -170]
+          wrapped-pins [{"id" "east-a" "lat" 1.0 "lon" 179.0}
+                        {"id" "east-b" "lat" 1.1 "lon" 179.1}
+                        {"id" "west-a" "lat" 1.0 "lon" -179.0}
+                        {"id" "west-b" "lat" 1.1 "lon" -179.1}]
+          clusters (core/cluster-pins wrapped-pins wrapped-bounds)]
+      (is (= [["east-a" "east-b"] ["west-a" "west-b"]] (mapv :ids clusters)))
+      (is (every? #(<= 2 (:count %)) clusters)))
     ;; empty pins yield no clusters
     (is (= [] (core/cluster-pins [] [0 0 12 12])))
     ;; a nil bbox sizes cells from the pins' own extent

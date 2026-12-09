@@ -105,7 +105,9 @@
 (defn- cluster-bounds [pins bbox]
   (if (and (vector? bbox) (= 4 (count bbox)) (every? number? bbox))
     (let [[south west north east] bbox]
-      {:min-lat south :max-lat north :min-lon west :max-lon east})
+      {:min-lat south :max-lat north :min-lon west
+       :max-lon (if (> west east) (+ east 360) east)
+       :wrap-longitude? (> west east)})
     (let [lats (map #(get % "lat") pins)
           lons (map #(get % "lon") pins)]
       {:min-lat (reduce min lats) :max-lat (reduce max lats)
@@ -123,14 +125,16 @@
   [pins bbox]
   (let [pins (vec pins)]
     (if (seq pins)
-      (let [{:keys [min-lat max-lat min-lon max-lon]} (cluster-bounds pins bbox)
+      (let [{:keys [min-lat max-lat min-lon max-lon wrap-longitude?]} (cluster-bounds pins bbox)
             lat-span (max (- max-lat min-lat) min-cell-degrees)
             lon-span (max (- max-lon min-lon) min-cell-degrees)
             cell (max (/ lat-span cluster-grid-size) (/ lon-span cluster-grid-size))]
         (->> pins
              (group-by (fn [p]
-                         [(int (Math/floor (/ (- (get p "lat") min-lat) cell)))
-                          (int (Math/floor (/ (- (get p "lon") min-lon) cell)))]))
+                         (let [lon (get p "lon")
+                               lon (if (and wrap-longitude? (< lon min-lon)) (+ lon 360) lon)]
+                           [(int (Math/floor (/ (- (get p "lat") min-lat) cell)))
+                            (int (Math/floor (/ (- lon min-lon) cell)))])))
              vals
              (keep (fn [members]
                      (when (< 1 (count members))
