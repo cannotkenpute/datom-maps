@@ -6,15 +6,27 @@
             [datom.maps.mobile.contributions :as contributions]
             [datom.maps.mobile.wallet :as wallet]
             [datom.maps.mobile.cities :as cities]
-            [jolt.ffi :as ffi]))
+            ;; Jolt-only native FFI surface; on the JVM (dao.stream HTTP server)
+            ;; the state machine runs without host callbacks.
+            #?(:jolt [jolt.ffi :as ffi])))
 ;; Callback symbols are optional: applications may register through their native
 ;; adapter or export these names for Jolt symbol resolution.
-(ffi/defcfn callback-updated "view_model_updated" [:string] :void)
-(ffi/defcfn callback-open-url "open_url" [:string] :void)
-(ffi/defcfn callback-share "share_text" [:string] :void)
-(ffi/defcfn callback-photo "pick_photo" [] :void)
-(ffi/defcfn callback-location "request_location" [] :void)
-(ffi/defcfn register-handlers! "datom_mobile_register_handlers" [:pointer :pointer :pointer] :void)
+#?(:jolt
+   (do
+     (ffi/defcfn callback-updated "view_model_updated" [:string] :void)
+     (ffi/defcfn callback-open-url "open_url" [:string] :void)
+     (ffi/defcfn callback-share "share_text" [:string] :void)
+     (ffi/defcfn callback-photo "pick_photo" [] :void)
+     (ffi/defcfn callback-location "request_location" [] :void)
+     (ffi/defcfn register-handlers! "datom_mobile_register_handlers" [:pointer :pointer :pointer] :void))
+   :clj
+   (do
+     (defn callback-updated [_] nil)
+     (defn callback-open-url [_] nil)
+     (defn callback-share [_] nil)
+     (defn callback-photo [] nil)
+     (defn callback-location [] nil)
+     (defn register-handlers! [_ _ _] nil)))
 (defonce runtime (atom nil))
 (declare publish!)
 (defn initialize! [catalog-path search-path storage-dir]
@@ -168,18 +180,24 @@
   (try (initialize! catalog-path search-path storage-dir) (catch Exception _ 1)))
 (defn datom_mobile_dispatch [event-json] (dispatch! event-json))
 (defn datom_mobile_get_view_model_json [] (snapshot-json))
-(ffi/export! "datom_mobile_init" datom_mobile_init [:string :string :string] :int)
-(ffi/export! "datom_mobile_dispatch" datom_mobile_dispatch [:string] :int)
-(ffi/export! "datom_mobile_get_view_model_json"
-             (fn [] (ffi/string->ptr (or (datom_mobile_get_view_model_json) "{}")))
-             [] :pointer)
-(defonce registered-callables (atom nil))
-(defn register-into-host! []
-  (let [init-cb (ffi/foreign-callable datom_mobile_init [:string :string :string] :int)
-        dispatch-cb (ffi/foreign-callable datom_mobile_dispatch [:string] :int)
-        snapshot-cb (ffi/foreign-callable
-                      (fn [] (ffi/string->ptr (or (datom_mobile_get_view_model_json) "{}")))
-                      [] :pointer)]
-    (reset! registered-callables [init-cb dispatch-cb snapshot-cb])
-    (register-handlers! init-cb dispatch-cb snapshot-cb)))
-(defn -main [& _] nil)
+#?(:jolt
+   (do
+     (ffi/export! "datom_mobile_init" datom_mobile_init [:string :string :string] :int)
+     (ffi/export! "datom_mobile_dispatch" datom_mobile_dispatch [:string] :int)
+     (ffi/export! "datom_mobile_get_view_model_json"
+                  (fn [] (ffi/string->ptr (or (datom_mobile_get_view_model_json) "{}")))
+                  [] :pointer)
+     (defonce registered-callables (atom nil))
+     (defn register-into-host! []
+       (let [init-cb (ffi/foreign-callable datom_mobile_init [:string :string :string] :int)
+             dispatch-cb (ffi/foreign-callable datom_mobile_dispatch [:string] :int)
+             snapshot-cb (ffi/foreign-callable
+                           (fn [] (ffi/string->ptr (or (datom_mobile_get_view_model_json) "{}")))
+                           [] :pointer)]
+         (reset! registered-callables [init-cb dispatch-cb snapshot-cb])
+         (register-handlers! init-cb dispatch-cb snapshot-cb)))
+     (defn -main [& _] nil))
+   :clj
+   (do
+     (defn register-into-host! [] nil)
+     (defn -main [& _] nil)))

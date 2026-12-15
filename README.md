@@ -101,8 +101,9 @@ datom-maps/
 │   │   ├── state.clj                    # Pure event reducer & view-model projection
 │   │   ├── contributions.clj            # Review & photo validation, rate limiting, persistence
 │   │   ├── wallet.clj                   # Algorand/Pera state, ATLS (3804567837), d5 datom export
-│   │   ├── ffi.clj                      # C FFI exports + local persistence orchestration
-│   │   └── http_server.clj              # Full dao-http web application & /api/* datom proxy
+│   │   ├── ffi.cljc                     # C FFI exports (Jolt) + local persistence orchestration
+│   │   ├── http_server.cljc             # Shared handler + dao-http (Jolt) web app & /api/* datom proxy
+│   │   └── http_dao.clj                 # JVM server on the datom.world dao.stream.http boundary
 │   └── test/datom/maps/mobile/
 │       └── core_test.clj                # 9 test suites (61 assertions) covering the core
 ├── ios-uikit-osm/                       # Native iOS UIKit + custom OSM renderer (zero MapKit)
@@ -164,6 +165,28 @@ jolt run -m datom.maps.mobile.core-test
 
 # 2. Start the dao-http web server on port 8788
 jolt -M:http -m datom.maps.mobile.http-server 8788
+```
+
+Open **`http://127.0.0.1:8788`** in your browser.
+
+### 2b. Option A′ — Run on the JVM with datom.world `dao.stream.http`
+
+The HTTP server can also run on the JVM Clojure runtime using the **`dao.stream.http`** boundary from the [datom.world](https://github.com/sonwh98/datomworld) repo (`dao.stream.http`, `dao.stream.http.wire`, `dao.stream.http.jvm` over http-kit, `dao.stream` + `dao.stream.ringbuffer` media, `dao.host.bytes` / `dao.host.text`). Those seven namespaces are vendored verbatim under `mobile-core/vendor/dao-stream/` (see `NOTICE.md`). Requests arrive as `:http/request` events on an ingress ringbuffer; the owner loop answers each via the same `http-server/handler` by appending `:http/head` / `:http/chunk` / `:http/end` effects to the egress ringbuffer, and `dao.stream.http/egress-step` writes them to http-kit sockets.
+
+*(`dao.stream.http` needs `java.nio` via `dao.host.text`, so this path is JVM-only; Jolt keeps the `dao-http` server above.)*
+
+```bash
+cd datom-maps/mobile-core
+
+# With the Clojure CLI:
+clojure -M:dao-stream -m datom.maps.mobile.http-dao 8788
+```
+
+Without the CLI, run it straight from the jars (Clojure 1.11.1, data.json 2.5.0, http-kit 2.8.0):
+
+```bash
+CP="src:../ios/resources:vendor/dao-stream:$HOME/.m2/repository/org/clojure/clojure/1.11.1/clojure-1.11.1.jar:$HOME/.m2/repository/org/clojure/spec.alpha/0.3.218/spec.alpha-0.3.218.jar:$HOME/.m2/repository/org/clojure/core.specs.alpha/0.2.62/core.specs.alpha-0.2.62.jar:$HOME/.m2/repository/org/clojure/data.json/2.5.0/data.json-2.5.0.jar:$HOME/.m2/repository/http-kit/http-kit/2.8.0/http-kit-2.8.0.jar"
+DATOM_STORAGE_DIR=/tmp/datom-maps java -cp "$CP" clojure.main -m datom.maps.mobile.http-dao 8788
 ```
 
 Open **`http://127.0.0.1:8788`** in your browser.
