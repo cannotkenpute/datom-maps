@@ -44,7 +44,7 @@ input,select,textarea{font:inherit;color:inherit}
 function walletClientJs() {
     return `
 const PERA_SDK_URL='https://esm.sh/@perawallet/connect@1.10.2?bundle';
-const ALGOSDK_URL='https://esm.sh/algosdk@2.9.0?bundle';
+const ALGOSDK_URL='https://esm.sh/algosdk@3.5.2?bundle';
 window.__pera=window.__pera||null;
 function b64(u8){let s='';for(let i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s);}
 window.DatomWallet={
@@ -154,7 +154,8 @@ window.checkout=async function(){
     let buyer='';
     try{ const meRes=await fetch('/api/wallet/me'); if(meRes.ok){buyer=(await meRes.json()).address||'';} }catch(e){}
     const or=await fetch('/api/storefronts/'+encodeURIComponent(SHOP.slug)+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:entries.map(([id,q])=>[id,q]),asset:asset,buyer:buyer||undefined})});
-    const oj=await or.json(); if(!or.ok) throw new Error(oj?.error?.message||'order failed');
+    const orText=await or.text(); let oj=null; try{ oj=JSON.parse(orText); }catch(e){ throw new Error('order: HTTP '+or.status+' non-JSON '+orText.slice(0,160)); }
+    if(!or.ok) throw new Error((oj&&oj.error&&oj.error.message)||('order failed: HTTP '+or.status));
     const order=oj.order; state.textContent='Order '+order.id+' created ('+(order.total/1e6)+' '+ASSET_NAMES[asset]+'). Opening Pera Wallet…';
     // 2. pay with Pera Wallet
     const pera=await DatomWallet.pera();
@@ -166,17 +167,18 @@ window.checkout=async function(){
     const params=await client.getTransactionParams().do();
     const merchant=order.pay_to;
     let txn;
-    if(asset===0){ txn=algosdk.makePaymentTxnWithSuggestedParamsFromObject({from:sender,to:merchant,amount:order.total,suggestedParams:params}); }
-    else { txn=algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({from:sender,to:merchant,amount:order.total,assetIndex:asset,suggestedParams:params}); }
+    if(asset===0){ txn=algosdk.makePaymentTxnWithSuggestedParamsFromObject({sender:sender,receiver:merchant,amount:BigInt(order.total),suggestedParams:params}); }
+    else { txn=algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({sender:sender,receiver:merchant,amount:BigInt(order.total),assetIndex:asset,suggestedParams:params}); }
     const signed=await pera.signTransaction([[{txn,signers:[sender]}]]);
     const raw=signed[0];
-    const sent=await client.sendRawTransaction(raw).do();
-    const txId=sent?.txId||sent?.txid||txn.txID();
+    let sent=null; let txId='';
+    try{ sent=await client.sendRawTransaction(raw).do(); txId=sent?.txId||sent?.txid||''; }catch(e){ throw new Error('sendRawTransaction: '+(e && e.message || e)); }
+    if(!txId) txId=txn.txID();
     state.textContent='Transaction '+txId.slice(0,12)+'… sent. Verifying on-chain…';
     // 3. verify via indexer (retry a few times for confirmation)
     for(let attempt=0;attempt<8;attempt++){
       const vr=await fetch('/api/storefronts/'+encodeURIComponent(SHOP.slug)+'/orders/'+encodeURIComponent(order.id)+'/tx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tx_id:txId})});
-      const vj=await vr.json();
+      const vt=await vr.text(); let vj=null; try{ vj=JSON.parse(vt); }catch(e){ vj={error:{message:'verify: HTTP '+vr.status+' non-JSON '+vt.slice(0,160)}}; }
       if(vr.ok&&vj.payment_status==='paid'){ state.innerHTML='<span class="ok">Paid ✓ '+escapeHtml(vj.message||'')+' · tx '+escapeHtml(txId.slice(0,16))+'…</span>'; toast('Payment verified on-chain'); return; }
       const code=vj?.error?.code;
       if(code&&code!=='TX_NOT_FOUND'&&code!=='TX_UNCONFIRMED'){ state.innerHTML='<span class="err">Payment verification failed: '+escapeHtml(vj.error.message)+'</span>'; toast(vj.error.message); return; }
