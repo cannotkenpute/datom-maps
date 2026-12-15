@@ -159,6 +159,12 @@ Routes exposed by the handler:
 | `/dispatch` | POST | Apply a UI event (plain JSON body) → updated view-model |
 | `/api/datoms/query`, `/api/contribute/*` | GET/POST | Proxied to the global datom.world node |
 | `/health` | GET | `ok` |
+| `/storefront/new` | GET | Storefront onboarding wizard (logged-in Pera wallet user) |
+| `/api/storefront/draft` | GET/POST | Read/save a local storefront draft (`?slug=`) |
+| `/api/storefront/publish` | POST | Publish a draft locally (`{slug}`) |
+| `/api/storefronts` | GET | Local storefronts list (`?wallet=` filter, `X-Datom-Protocol: datom.world/d5`) |
+| `/api/storefront/<slug>` | GET | Storefront record + its d5 document |
+| `/shop/<slug>/` | GET | Storefront page (draft `?preview=1` or published) |
 
 ---
 

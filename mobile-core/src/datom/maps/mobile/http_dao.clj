@@ -13,7 +13,8 @@
             [dao.stream.http.jvm :as jvm]
             [dao.stream.ringbuffer :as ring]
             [datom.maps.mobile.ffi :as ffi]
-            [datom.maps.mobile.http-server :as server]))
+            [datom.maps.mobile.http-server :as server]
+            [datom.maps.mobile.storefronts :as storefronts]))
 
 (defn- medium [capacity]
   (:dao.stream/handle
@@ -118,7 +119,8 @@
   (.mkdirs (java.io.File. ^String storage-dir))
   (ffi/initialize! (or (System/getenv "DATOM_PLACES_PATH") "../ios/resources/places.json")
                    "../ios/resources/search.edn"
-                   storage-dir))
+                   storage-dir)
+  (storefronts/init! storage-dir))
 
 (defn -main [& args]
   (let [port (if-let [p (first args)] (Integer/parseInt p) 8788)
