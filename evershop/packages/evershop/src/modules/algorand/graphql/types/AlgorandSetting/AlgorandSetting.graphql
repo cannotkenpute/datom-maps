@@ -1,0 +1,7 @@
+extend type Setting {
+  algorandPaymentStatus: Int
+  algorandDisplayName: String
+  algorandMerchantAddress: String
+  algorandNetwork: String
+  algorandUsdcAssetId: String
+}
