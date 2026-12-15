@@ -106,7 +106,7 @@ datom-maps/
 │   │   ├── wallet.clj                    # Algorand/Pera state, ATLS (3804567837), d5 datom export
 │   │   ├── cities.clj                    # d5 cities catalog loader (datom.world/d5)
 │   │   ├── ffi.cljc                      # State machine orchestration; C FFI exports on Jolt only
-│   │   ├── http_server.cljc              # Route handler + desktop web app (HTML/CSS/JS) + /api/* proxy
+│   │   ├── http_server.clj              # Route handler + desktop web app (HTML/CSS/JS) + /api/* proxy
 │   │   └── http_dao.clj                  # JVM entry: dao.stream.http boundary over two ringbuffers
 │   ├── vendor/dao-stream/                # Verbatim copies from sonwh98/datomworld (see NOTICE.md)
 │   │   └── dao/
