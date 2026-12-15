@@ -1,0 +1,1223 @@
+{
+ "protocol": "datom.world/d5",
+ "version": 1,
+ "entity": "catalog:cities",
+ "head": "sha256-638c18a49a3c4643249ec769d47108fcad41401ebc877ed1a867ba4a0e9a4dc5",
+ "count": 117,
+ "datoms": [
+  [
+   "city:shanghai",
+   "city/name",
+   "Shanghai",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/country",
+   "China",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/lat",
+   31.2304,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/lng",
+   121.4737,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/blurb",
+   "Bund's neon wall of Lujiazui towers doubles in the Huangpu every night.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1545893835-abaa50cbe628?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/photo_page",
+   "https://unsplash.com/photos/lujiazui-skyline-at-the-bund-shanghai-oV9hp8wXkPE",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1545893835-abaa50cbe628?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1786501327170-c145825d686a?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1792596997843-616fab16a49c?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:shanghai",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/name",
+   "New York City",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/country",
+   "United States",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/region",
+   "New York",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/lat",
+   40.7128,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/lng",
+   -74.006,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/blurb",
+   "From the Brooklyn Bridge the East River pours under the whole of Manhattan's skyline.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1499092346589-b9b6be3e94b2?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/photo_page",
+   "https://unsplash.com/photos/manhattan-skyline-and-brooklyn-bridge-SVVTZtTGyaU",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1499092346589-b9b6be3e94b2?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1496588152823-86ff7695e68f?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1443827187138-4e5e4e5ba78f?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:new-york",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/name",
+   "Venice",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/country",
+   "Italy",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/region",
+   "Veneto",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/lat",
+   45.4408,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/lng",
+   12.3155,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/blurb",
+   "Gondolas thread the Grand Canal beneath the Rialto Bridge, rising from green water.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1767725185070-62d1de2bc90d?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/photo_page",
+   "https://unsplash.com/photos/gondola-on-canal-with-rialto-bridge-in-venice-fz39hw7fTFo",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1767725185070-62d1de2bc90d?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1514890547357-a9ee288728e0?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1523906834658-6e24ef2386f9?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:venice",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/name",
+   "Ho Chi Minh City",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/country",
+   "Vietnam",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/lat",
+   10.7769,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/lng",
+   106.7009,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/blurb",
+   "Motorbikes, street-food smoke rising around Ben Thanh Market, and the Bitexco tower glowing over the Saigon River at dusk.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1583417319070-4a69db38a482?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/photo_page",
+   "https://unsplash.com/photos/Dx8SMb3ir9M",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1583417319070-4a69db38a482?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1590855723292-f87e6021404f?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1788371691406-1bcc09f99686?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:ho-chi-minh-city",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/name",
+   "Princeton",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/country",
+   "United States",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/region",
+   "New Jersey",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/lat",
+   40.3487,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/lng",
+   -74.6593,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/blurb",
+   "An ivy-clad New Jersey borough whose stone Gothic campus and Nassau Hall anchor streets of bookshops, cafés and quiet leafy lawns.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1562774053-701939374585?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/photo_page",
+   "https://unsplash.com/photos/white-and-black-concrete-building-nBoC3IWbKZM",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1562774053-701939374585?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1607237138185-eedd9c632b0b?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:princeton",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/name",
+   "Philadelphia",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/country",
+   "United States",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/region",
+   "Pennsylvania",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/lat",
+   39.9526,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/lng",
+   -75.1652,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/blurb",
+   "From the Rocky Steps, the Benjamin Franklin Parkway runs past City Hall into a skyline of bronze towers on the Schuylkill.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1526590916886-c918f193794d?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1526590916886-c918f193794d?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1518005020951-eccb494ad742?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:philadelphia",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/name",
+   "Los Angeles",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/country",
+   "United States",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/region",
+   "California",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/lat",
+   34.0522,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/lng",
+   -118.2437,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/blurb",
+   "Palm-lined boulevards, Hollywood hills and golden-hour Pacific light where the movie dream meets the beach.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1580655653885-65763b2597d0?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/photo_page",
+   "https://unsplash.com/photos/palm-trees-lining-street-at-sunset-8LlJNFLTEm0",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1580655653885-65763b2597d0?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1534190760961-74e8c1c5c3da?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1444723121867-7a241cacace9?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:los-angeles",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/name",
+   "Hangzhou",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/country",
+   "China",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/region",
+   "Zhejiang",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/lat",
+   30.2741,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/lng",
+   120.1551,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/blurb",
+   "West Lake's misty pagodas, tea-scented hills and willow-lined causeways, the poetic heart of the Jiangnan water country.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1629536666798-d5b3565cd728?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/photo_page",
+   "https://unsplash.com/photos/green-trees-near-body-of-water-during-daytime-HdWb14i41l4",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1629536666798-d5b3565cd728?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1769532890957-f4384215681d?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1749517581452-a5463ae198b0?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:hangzhou",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/name",
+   "Suzhou",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/country",
+   "China",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/region",
+   "Jiangsu",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/lat",
+   31.2989,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/lng",
+   120.5853,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/blurb",
+   "Classical gardens, arched stone bridges and lantern-lit canals earned this 2,500-year-old city its name as the Venice of the East.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1744436633781-0990de6c99d2?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/photo_page",
+   "https://unsplash.com/photos/traditional-buildings-line-a-canal-with-reflections-7hCwwoIY2Tw",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1744436633781-0990de6c99d2?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1769186654752-8bf93b9e6fd0?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1767273022162-724db3d7dd7d?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:suzhou",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/name",
+   "Kyoto",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/country",
+   "Japan",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/region",
+   "Kyoto Prefecture",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/lat",
+   35.0116,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/lng",
+   135.7681,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/blurb",
+   "Thousand vermilion torii gates wind up Mount Inari above a city of 1,600 temples and lantern-lit geisha lanes.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1613487691352-7d9b4ee5045b?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1613487691352-7d9b4ee5045b?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1772233478771-a92d55fe27fa?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1478436127897-769e1b3f0f36?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:kyoto",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/name",
+   "Wakayama",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/country",
+   "Japan",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/region",
+   "Wakayama Prefecture",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/lat",
+   34.2305,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/lng",
+   135.1708,
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/blurb",
+   "A castle town guarding the Kumano Kodo pilgrim trails, where Nachi's pagoda stands under Japan's tallest waterfall.",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/photo_url",
+   "https://images.unsplash.com/photo-1768310512589-5925669f1784?w=900&q=80&auto=format&fit=crop",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/photo_credit",
+   "Unsplash",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/photo_page",
+   "https://unsplash.com/photos/a-vibrant-red-pagoda-stands-beside-a-tall-waterfall-8rUM0zKxPgg",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/photos",
+   [
+    "https://images.unsplash.com/photo-1768310512589-5925669f1784?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1773841040183-f5bd6abbf987?w=900&q=80&auto=format&fit=crop",
+    "https://images.unsplash.com/photo-1629521625191-29a01d36dfd6?w=900&q=80&auto=format&fit=crop"
+   ],
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ],
+  [
+   "city:wakayama",
+   "city/source",
+   "editorial:staff-picks",
+   1765785600,
+   {
+    "protocol": "datom.world/d5",
+    "datom/maps": "cities/v1"
+   }
+  ]
+ ]
+}

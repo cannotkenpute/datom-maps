@@ -5,6 +5,7 @@
             [datom.maps.mobile.search :as search]
             [datom.maps.mobile.contributions :as contributions]
             [datom.maps.mobile.wallet :as wallet]
+            [datom.maps.mobile.cities :as cities]
             [jolt.ffi :as ffi]))
 ;; Callback symbols are optional: applications may register through their native
 ;; adapter or export these names for Jolt symbol resolution.
@@ -18,6 +19,7 @@
 (declare publish!)
 (defn initialize! [catalog-path search-path storage-dir]
   (let [places (catalog/load-places catalog-path)
+        cities-doc (try (cities/load-cities (or (System/getenv "DATOM_CITIES_PATH") "../ios/resources/cities.d5.json")) (catch Exception _ nil))
         _ (when search-path (datom.maps.mobile.search/load-index search-path))
         cfile (io/file storage-dir "contributions.edn")
         wfile (io/file storage-dir "wallet.edn")
@@ -34,7 +36,7 @@
                        :settings (read-map settings-file (:settings state/initial)))
         s (atom initial)]
     (.mkdirs (io/file storage-dir))
-    (reset! runtime {:places places :search-path search-path :storage-dir storage-dir :contributions (atom cs) :wallet (atom w) :state s})
+    (reset! runtime {:places places :cities cities-doc :search-path search-path :storage-dir storage-dir :contributions (atom cs) :wallet (atom w) :state s})
     (publish!) 0))
 (defn publish! []
   (when-let [{:keys [places contributions wallet state]} @runtime]
@@ -155,6 +157,12 @@
 (defn snapshot-json []
   (when-let [{:keys [places state contributions wallet]} @runtime]
     (state/view-model-json @state places @contributions @wallet)))
+(defn places-json []
+  (when-let [{:keys [places]} @runtime]
+    (json/write-str places)))
+(defn cities-json []
+  (when-let [{:keys [cities]} @runtime]
+    (cities/cities-json cities)))
 ;; Public C-facing names are intentionally simple so jolt_lookup can resolve them.
 (defn datom_mobile_init [catalog-path search-path storage-dir]
   (try (initialize! catalog-path search-path storage-dir) (catch Exception _ 1)))
