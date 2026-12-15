@@ -240,7 +240,7 @@ let itemId2;
   const page = await fetch(`${BASE}/s/${slug}`);
   const html = await page.text();
   check('GET /s/:slug -> 200 HTML with items', page.status === 200 && html.includes('Pho Special') && html.includes('Spring Rolls') && html.includes('Pera'));
-  check('/s/:slug page embeds Pera WalletConnect + algosdk esm.sh + mainnet API', html.includes('@perawallet/connect@1.10.2') && html.includes('esm.sh/algosdk@2.9.0') && html.includes('mainnet-api.algonode.cloud'));
+  check('/s/:slug page embeds Pera WalletConnect + algosdk esm.sh + mainnet API', html.includes('@perawallet/connect@1.10.2') && html.includes('esm.sh/algosdk@3.5.2') && html.includes('mainnet-api.algonode.cloud'));
   const acct = await fetch(`${BASE}/account/storefronts`);
   const acctHtml = await acct.text();
   check('GET /account/storefronts -> 200 (sign-in shell)', acct.status === 200 && acctHtml.includes('Sign in required'));
