@@ -84,11 +84,14 @@
     (.renameTo tmp f)
     rec))
 
-(defn- all-recs []
+(defn all-recs
+  "All storefront records on this node, newest updated first."
+  []
   (let [d (dir)]
     (if (and d (.isDirectory d))
       (->> (.listFiles d)
            (filter #(str/ends-with? (.getName ^java.io.File %) ".edn"))
+           (filter #(not (str/ends-with? (.getName ^java.io.File %) ".orders.edn")))
            (keep (fn [^java.io.File f]
                    (try (edn/read-string (slurp f :encoding "UTF-8")) (catch Exception _ nil))))
            (filter #(and (map? %) (:slug %)))
@@ -225,6 +228,418 @@
        :storefronts (vec (for [r recs]
                            (select-keys r [:slug :name :blurb :template :status :attachment
                                            :branding :payments :updated_at :created_at :published_at])))})))
+
+;; ---------------------------------------------------------------------------
+;; key / number coercion helpers (JSON bodies may carry keyword or string keys)
+;; ---------------------------------------------------------------------------
+
+(defn- kw
+  "The keyword for v (keyword or string); nil when v is nil or blank."
+  [v]
+  (cond (keyword? v) v
+        (string? v) (when-not (str/blank? v) (keyword v))
+        :else nil))
+
+(defn- as-long
+  "Coerce a JSON number (or numeric string) to a long; nil when absent/blank.
+  Throws for non-integer numbers (e.g. 1.5)."
+  [v]
+  (cond (nil? v) nil
+        (integer? v) (long v)
+        (number? v) (let [l (long v)]
+                      (if (== (double v) (double l)) l
+                          (throw (ex-info "not an integer" {:value v}))))
+        (string? v) (when-not (str/blank? v)
+                      (let [s (str/trim v)]
+                        (try (let [d (bigdec s)] (.longValueExact d))
+                             (catch Exception _ (throw (ex-info "not an integer" {:value v}))))))
+        :else (throw (ex-info "not a number" {:value v}))))
+
+(defn- bytes-seq [s] (map #(bit-and (int %) 0xff) (str s)))
+
+(defn- sha256-bytes [^bytes bs]
+  (let [md (MessageDigest/getInstance "SHA-256")]
+    (str "sha256-" (apply str (map #(format "%02x" %) (.digest md bs))))))
+
+;; ---------------------------------------------------------------------------
+;; items
+;; ---------------------------------------------------------------------------
+
+(def item-id-re #"[a-zA-Z0-9_-]{1,48}")
+(def max-items 200)
+
+(defn- num-key-fetch [m k]
+  (when (map? m) (let [v (get m k)]
+                   (if (nil? v) (get m (name k)) v))))
+
+(defn- item-errors [slug items]
+  (let [errs (atom (cond-> {}
+                     (not (vector? items)) (assoc "items" "items must be a list")
+                     (> (count items) max-items) (assoc "items" (str "at most " max-items " items"))))
+        seen (volatile! #{})
+        entries (if (vector? items) (map-indexed vector items) [])]
+    (doseq [[idx it] entries]
+      (let [p (str "items." idx ".")
+            it (if (map? it) it {})
+            provided (num-key-fetch it :id)
+            id-str (when (some? provided) (str provided))
+            explicit? (not (str/blank? id-str))
+            gen-id (str slug "-i" idx)]
+        (when explicit?
+          (let [clean? (boolean (re-matches item-id-re id-str))
+                dup? (and clean? (contains? @seen id-str))
+                use-id (if (and clean? (not dup?)) id-str gen-id)]
+            ;; invalid-format ids are replaced by a generated id (not an error);
+            ;; a duplicate of a clean id is an error
+            (when dup? (swap! errs assoc (str p "id") "duplicate item id"))
+            (vswap! seen conj use-id)))
+        (let [nm (num-key-fetch it :name)
+              desc (num-key-fetch it :desc)
+              grp (num-key-fetch it :group)]
+          (when (or (not (string? nm)) (str/blank? (str/trim nm)))
+            (swap! errs assoc (str p "name") "Name is required"))
+          (when (and (string? nm) (> (count (str/trim nm)) 80))
+            (swap! errs assoc (str p "name") "Name must be 80 characters or fewer"))
+          (when (and (some? grp) (> (count (str grp)) 40))
+            (swap! errs assoc (str p "group") "Group must be 40 characters or fewer"))
+          (when (and (some? desc) (> (count (str desc)) 200))
+            (swap! errs assoc (str p "desc") "Description must be 200 characters or fewer")))
+        (let [pa0 (or (num-key-fetch it :price_algo) (num-key-fetch it :price_algo_micro))
+              pu0 (or (num-key-fetch it :price_usdc) (num-key-fetch it :price_usdc_micro))
+              ok? (fn [v] (and (integer? v) (not (neg? v))))
+              pa (try (or (as-long pa0) 0) (catch Exception _ ::bad))
+              pu (try (or (as-long pu0) 0) (catch Exception _ ::bad))
+              bad (fn [v] (or (= ::bad v) (not (ok? v))))]
+          (when (bad pa) (swap! errs assoc (str p "price_algo") "Price must be a non-negative integer (micro units)"))
+          (when (bad pu) (swap! errs assoc (str p "price_usdc") "Price must be a non-negative integer (micro units)"))
+          (when (and (ok? pa) (ok? pu) (= 0 pa) (= 0 pu))
+            (swap! errs assoc (str p "price_algo") "at least one price must be greater than 0")))))
+    @errs))
+
+(defn- norm-item [slug idx it]
+  (let [id-str (some-> (num-key-fetch it :id) str)
+        id (if (and id-str (not (str/blank? id-str)) (re-matches item-id-re id-str))
+             id-str
+             (str slug "-i" idx))
+        nm (str/trim (str (or (num-key-fetch it :name) "")))
+        grp (num-key-fetch it :group)
+        desc (num-key-fetch it :desc)
+        pa (or (num-key-fetch it :price_algo) (num-key-fetch it :price_algo_micro))
+        pu (or (num-key-fetch it :price_usdc) (num-key-fetch it :price_usdc_micro))]
+    {:id id
+     :name nm
+     :group (if (str/blank? (str grp)) "Menu" (clamp-str grp 40))
+     :desc (clamp-str (or desc "") 200)
+     :price_algo (long (or (as-long pa) 0))
+     :price_usdc (long (or (as-long pu) 0))}))
+
+(defn set-items!
+  "Replace a storefront's :items vector. `items` is a vector of maps with
+  :id (optional; generated `<slug>-i<idx>` when missing/invalid), :name
+  (required, 1-80 chars), :group (default \"Menu\"), :desc (<=200),
+  :price_algo / :price_usdc (non-negative integer micro units; also
+  :price_algo_micro / :price_usdc_micro). At least one price > 0 per item,
+  max 200 items. Persists the record and returns it."
+  [slug items]
+  (let [rec (get-record slug)]
+    (when-not rec (throw (ex-info "unknown storefront" {:status 404 :field "slug"})))
+    (let [items' (if (vector? items) items (vec items))
+          errs (item-errors slug items')]
+      (when (seq errs) (throw (ex-info "invalid items" {:status 422 :errors errs})))
+      (let [normed (vec (map-indexed #(norm-item slug %1 %2) items'))
+            tx (max (now-tx) (inc (long (or (:tx rec) 0))))
+            rec' (assoc rec :items normed :tx tx :updated_at tx)]
+        (write-rec! rec')
+        rec'))))
+
+;; ---------------------------------------------------------------------------
+;; partial record update
+;; ---------------------------------------------------------------------------
+
+(defn update-record!
+  "Merge partial fields from `body` into an existing storefront record:
+  :name :blurb :template :branding :payments :attachment (and :slug). Coerces
+  and validates like normalize-draft. Keeps :status, :created_at,
+  :published_at and :items intact. Bumps :tx and :updated_at. Throws
+  ex-info {:status 404} for an unknown slug, {:status 422 :errors ..} when
+  the merged record is invalid. Returns the updated record."
+  [slug body]
+  (let [base (get-record slug)]
+    (when-not base (throw (ex-info "unknown storefront" {:status 404 :field "slug"})))
+    (let [body (into {} (for [[k v] (or body {})] [(kw k) v]))
+          slug' (some-> (:slug body) str str/trim)
+          merged (-> base
+                     (merge body)
+                     (assoc :slug (if (and slug' (valid-slug? slug'))
+                                    slug'
+                                    (:slug base)))) ;; slug is immutable via this op
+          d (normalize-draft merged)
+          tx (max (now-tx) (inc (long (or (:tx base) 0))))
+          next-status (cond (= "published" (:status base)) "published"
+                            (nil? (:status body)) "draft"
+                            :else (:status d))
+          rec' (-> (merge base d)
+                   (assoc :slug (:slug base)
+                          :status next-status
+                          :created_at (or (:created_at base) tx)
+                          :published_at (:published_at base)
+                          :items (vec (:items base))
+                          :tx tx
+                          :updated_at tx))
+          fe (field-errors rec')]
+      (when (seq fe)
+        (throw (ex-info "invalid storefront" {:status 422 :errors fe})))
+      (write-rec! rec')
+      rec')))
+
+;; ---------------------------------------------------------------------------
+;; orders (append-only d5 datoms: storefronts/<slug>.orders.edn)
+;; ---------------------------------------------------------------------------
+
+(def order-id-re #"[a-zA-Z0-9_-]{6,48}")
+(def txid-re #"[A-Z2-7]{52}")
+(def order-statuses ["cart" "paying" "paid" "preparing" "ready" "done" "cancelled"])
+(def order-transitions
+  {"cart"      #{"paying" "paid" "cancelled"}
+   "paying"    #{"paid" "cancelled"}
+   "paid"      #{"preparing" "cancelled"}
+   "preparing" #{"ready" "cancelled"}
+   "ready"     #{"done"}
+   "done"      #{}
+   "cancelled" #{}})
+
+(defn- orders-file [storage-dir slug]
+  (io/file (io/file storage-dir "storefronts") (str slug ".orders.edn")))
+
+(defn- read-orders* [storage-dir slug]
+  (if (and (valid-slug? slug) storage-dir)
+    (let [f (orders-file storage-dir slug)]
+      (if (.exists f)
+        (try (let [v (edn/read-string (slurp f :encoding "UTF-8"))]
+               (if (vector? v) v []))
+             (catch Exception _ []))
+        []))
+    []))
+
+(defn- write-orders*! [storage-dir slug datoms]
+  (let [f (orders-file storage-dir slug)
+        tmp (io/file (str (.getPath f) ".tmp"))]
+    (.mkdirs (.getParentFile f))
+    (spit tmp (pr-str (vec datoms)) :encoding "UTF-8")
+    (.renameTo tmp f)
+    (vec datoms)))
+
+(defn- order-datoms* [storage-dir slug] (read-orders* storage-dir slug))
+
+(defn fold-order-datoms
+  "Fold order datom vectors [entity attr value tx meta] into a vector of order
+  maps keyed by the attribute strings (\"order/id\", \"order/status\", ...).
+  Each map carries \"order/entity\" and \"order/items\" = [[item-id qty]..] and
+  \"order/item_lines\" = {item-id qty}. When the same attr appears on an entity
+  more than once, the LAST one (highest tx, then latest position) wins."
+  [datoms]
+  (let [txv (fn [tx] (if (number? tx) (long tx) 0))
+        datoms' (map-indexed vector (filter #(and (sequential? %) (>= (count %) 5)) datoms))
+        by-e (reduce (fn [m [i d]]
+                       (let [[e attr v tx] d]
+                         (update m e (fnil conj []) [txv tx i attr v])))
+                     (array-map) datoms')]
+    (mapv (fn [[e ds]]
+            (let [ds (sort-by (fn [[tx i _ _]] [tx i]) ds)
+                  attrs (reduce (fn [m [_ _ _ attr v]] (assoc m (name attr) v)) {} ds)
+                  raw-items (get attrs "order/items")
+                  lines (cond
+                          (and (sequential? raw-items) (every? sequential? raw-items)
+                               (every? #(= 2 (count %)) raw-items))
+                          (reduce (fn [m [iid qty]] (assoc m iid qty)) {} raw-items)
+                          :else (reduce (fn [m [_ _ _ attr v]]
+                                          (if (and (= "order/item_lines" (name attr))
+                                                   (sequential? v) (>= (count v) 2))
+                                            (assoc m (first v) (second v))
+                                            m))
+                                        {} ds))]
+              (assoc attrs "order/entity" e "order/item_lines" lines)))
+          by-e)))
+
+(defn orders-doc
+  "The shop's orders as a datom.world/d5 document (entity shop:<slug>/orders)."
+  [slug]
+  (let [datoms (let [sd (:storage-dir @store)] (if sd (order-datoms* sd slug) []))]
+    {"protocol" "datom.world/d5"
+     "version" 1
+     "entity" (str "shop:" slug "/orders")
+     "head" (sha256-head (pr-str datoms))
+     "count" (count datoms)
+     "datoms" datoms
+     "orders" (fold-order-datoms datoms)}))
+
+(defn- find-order [folded oid]
+  (first (filter #(= oid (get % "order/id")) folded)))
+
+(defn append-order!
+  "Append a new order (status \"cart\") as d5 datoms in one tx. `body` takes
+  keyword or string keys: :id (#\"[a-zA-Z0-9_-]{6,48}\"), :items vector of
+  [itemId qty] (qty 1..999, itemId must exist in the store's :items),
+  :asset (0 or 31566704), optional :buyer (Algorand address), :note (<=200).
+  Total is computed from the shop's item prices for the chosen asset; a line
+  whose item has no price in that asset is rejected. Idempotent on :id.
+  Returns {:order folded-map :doc orders-doc :duplicate? boolean}."
+  [slug body]
+  (let [shop (get-record slug)]
+    (when-not shop (throw (ex-info "unknown storefront" {:status 404 :field "slug"})))
+    (let [body (into {} (for [[k v] (or body {})] [(kw k) v]))
+          oid (some-> (:id body) str)
+          oid (if (and oid (re-matches order-id-re oid)) oid (str oid))
+          existing (find-order (fold-order-datoms (order-datoms* (:storage-dir @store) slug)) oid)]
+      ;; Idempotency is checked first so retries with the same id are harmless.
+      (if (and oid (re-matches order-id-re oid) existing)
+        {:order existing :doc (orders-doc slug) :duplicate? true}
+        (do
+          (when-not (re-matches order-id-re (str oid))
+            (throw (ex-info "invalid order id" {:status 422 :errors {"id" "Order id: 6-48 letters, digits, - and _"}})))
+          (let [asset0 (:asset body)
+                asset (try (as-long asset0) (catch Exception _ nil))
+                items0 (:items body)
+                items (if (sequential? items0) (vec items0) items0)
+                buyer0 (:buyer body)
+                buyer (when (some? buyer0) (str/trim (str buyer0)))
+                note0 (:note body)
+                note (if (nil? note0) "" (clamp-str note0 200))
+                errs (cond-> {}
+                       (not (contains? valid-assets (or asset -1)))
+                       (assoc "asset" "Pick a supported asset (ALGO 0 or USDC 31566704)")
+                       (not (and (vector? items) (seq items)))
+                       (assoc "items" "Order needs at least one item")
+                       (and (some? buyer0) (not (str/blank? buyer)) (not (valid-address? buyer)))
+                       (assoc "buyer" "Buyer must be a 58-character Algorand address")
+                       (and (some? note0) (> (count (str note0)) 200))
+                       (assoc "note" "Note must be 200 characters or fewer"))
+                by-id (into {} (map (juxt :id identity) (:items shop)))
+                price-key (if (= 0 asset) :price_algo :price_usdc)
+                [lines lines-errs]
+                (if (and (vector? items) (seq items) (not (contains? errs "asset")))
+                  (reduce (fn [[acc lerrs] [idx it]]
+                            (let [iid0 (if (map? it) (or (:id it) (get it "id"))
+                                           (when (sequential? it) (nth it 0 nil)))
+                                  q0 (if (map? it) (or (:qty it) (get it "qty"))
+                                         (when (sequential? it) (nth it 1 nil)))
+                                  iid (some-> iid0 str)
+                                  qty (try (as-long q0) (catch Exception _ nil))
+                                  shop-item (get by-id iid)
+                                  price (get shop-item price-key)]
+                              (cond
+                                (not shop-item)
+                                [acc (assoc lerrs (str "items." idx) (str "unknown item: " iid))]
+                                (not (and qty (<= 1 qty 999)))
+                                [acc (assoc lerrs (str "items." idx ".qty") "Quantity must be between 1 and 999")]
+                                (or (nil? price) (zero? (long price)))
+                                [acc (assoc lerrs (str "items." idx) "item has no price in the selected asset")]
+                                :else [(conj acc [iid qty]) lerrs])))
+                          [[] {}] (map-indexed vector items))
+                  [[] {}])
+                errs (merge errs lines-errs)
+                errs (if (seq lines-errs)
+                       (assoc errs "items" (str/join "; " (map (fn [[k v]] (str k " " v)) lines-errs)))
+                       errs)
+                total (long (reduce (fn [t [iid qty]]
+                                      (+ t (* (long qty) (long (get (get by-id iid) price-key 0)))))
+                                    0 lines))
+                errs (if (and (empty? errs) (seq lines) (<= total 0))
+                       (assoc errs "total" "Order total must be greater than zero")
+                       errs)]
+            (when (seq errs)
+              (throw (ex-info "invalid order" {:status 422 :errors errs})))
+            (let [tx (now-tx)
+                  e (str "shop:" slug "/order:" oid)
+                  pay-to (get-in shop [:payments :merchant])
+                  ds (cond-> [[e "order/id" oid tx d5-meta]
+                              [e "order/shop" (str "shop:" slug) tx d5-meta]
+                              [e "order/items" lines tx d5-meta]
+                              [e "order/item_lines" lines tx d5-meta]
+                              [e "order/total" total tx d5-meta]
+                              [e "order/pay_asset" asset tx d5-meta]
+                              [e "order/pay_to" pay-to tx d5-meta]
+                              [e "order/status" "cart" tx d5-meta]
+                              [e "order/created_at" tx tx d5-meta]]
+                       (and buyer (not (str/blank? buyer))) (conj [e "order/buyer" buyer tx d5-meta])
+                       (seq note) (conj [e "order/note" note tx d5-meta]))
+                  all (into (order-datoms* (:storage-dir @store) slug) ds)]
+              (write-orders*! (:storage-dir @store) slug all)
+              (let [doc (orders-doc slug)
+                    order (find-order (fold-order-datoms all) oid)]
+                {:order order :doc doc}))))))))
+
+(defn transition-order!
+  "Append a status transition for order `oid` of shop `slug`. Allowed
+  transitions: cart->paying|paid|cancelled, paying->paid|cancelled,
+  paid->preparing|cancelled, preparing->ready|cancelled, ready->done.
+  `body` takes :status and optional :tx_id (required, 52 chars [A-Z2-7], for
+  paying/paid) and :buyer. Appends [e \"order/status\" to tx] plus (for
+  paying/paid) [e \"order/tx_id\" txid tx]. Throws 404 unknown shop/order,
+  409 {:field \"status\"} on an illegal transition, 422 on bad input.
+  Returns {:order folded-map :doc orders-doc}."
+  [slug oid body]
+  (let [shop (get-record slug)]
+    (when-not shop (throw (ex-info "unknown storefront" {:status 404 :field "slug"})))
+    (let [body (into {} (for [[k v] (or body {})] [(kw k) v]))
+          sd (:storage-dir @store)
+          datoms (order-datoms* sd slug)
+          folded (fold-order-datoms datoms)
+          existing (find-order folded (str oid))
+          to (some-> (:status body) str str/trim)]
+      (when-not existing (throw (ex-info "unknown order" {:status 404 :field "order"})))
+      (when-not (contains? (set order-statuses) to)
+        (throw (ex-info "unknown order status" {:status 422 :field "status"
+                                                :errors {"status" (str "status must be one of " (str/join ", " order-statuses))}})))
+      (let [from (str (get existing "order/status"))
+            allowed (get order-transitions from #{})]
+        (when-not (contains? allowed to)
+          (throw (ex-info "illegal order transition" {:status 409 :field "status"
+                                                      :from from :to to})))
+        (let [txid0 (or (:tx_id body) (:txId body) (:txid body))
+              txid (some-> txid0 str str/trim)
+              needs-tx? (#{"paying" "paid"} to)]
+          (when (and needs-tx? (not (and txid (re-matches txid-re txid))))
+            (throw (ex-info "tx_id required for status paying/paid"
+                            {:status 422 :errors {"tx_id" "tx_id required for status paying/paid"}})))
+          (let [buyer0 (:buyer body)
+                buyer (some-> buyer0 str str/trim)
+                tx (max (now-tx) (inc (long (or (get existing "order/created_at") 0))))
+                e (str "shop:" slug "/order:" oid)
+                ds (cond-> [[e "order/status" to tx d5-meta]]
+                     (and needs-tx? txid) (conj [e "order/tx_id" txid tx d5-meta])
+                     (and buyer (not (str/blank? buyer))) (conj [e "order/buyer" buyer tx d5-meta]))
+                all (into datoms ds)]
+            (write-orders*! sd slug all)
+            {:order (find-order (fold-order-datoms all) (str oid))
+             :doc (orders-doc slug)}))))))
+
+(defn list-orders-json [slug] (json/write-str (orders-doc slug)))
+
+;; ---------------------------------------------------------------------------
+;; unpublish / delete
+;; ---------------------------------------------------------------------------
+
+(defn unpublish!
+  "Move a storefront back to draft. Keeps :published_at. Returns the record."
+  [slug]
+  (let [rec (get-record slug)]
+    (when-not rec (throw (ex-info "unknown storefront" {:status 404 :field "slug"})))
+    (let [tx (max (now-tx) (inc (long (or (:tx rec) 0))))
+          rec' (assoc rec :status "draft" :tx tx :updated_at tx)]
+      (write-rec! rec')
+      rec')))
+
+(defn delete-store!
+  "Delete the record file and the orders file for `slug`. Returns true when
+  anything was removed, false otherwise."
+  [slug]
+  (let [sd (:storage-dir @store)
+        r (when (and sd (valid-slug? slug)) (rec-file sd slug))
+        o (when (and sd (valid-slug? slug)) (orders-file sd slug))
+        d1 (boolean (and r (.exists r) (.delete r)))
+        d2 (boolean (and o (.exists o) (.delete o)))]
+    (or d1 d2)))
 
 ;; ---------------------------------------------------------------------------
 ;; storefront HTML (server-rendered from the record; the same page the
