@@ -80,10 +80,15 @@ window.DatomWallet={
     const nj=await nr.json(); if(!nr.ok) throw new Error(nj?.error?.message||'nonce failed');
     const msg=new TextEncoder().encode(nj.nonce);
     let sig;
-    if(pera.signData){ sig=await pera.signData([{address:address,data:msg}],address); if(Array.isArray(sig)&&sig[0]&&sig[0].signature) sig=sig[0].signature; }
+    if(pera.signData){ sig=await pera.signData([{address:address,data:msg}],address); if(Array.isArray(sig)) sig=sig[0]; if(sig&&sig.signature) sig=sig.signature; }
     else { throw new Error('Wallet does not support signData'); }
-    if(sig instanceof Uint8Array){ sig=b64(sig); } else if(sig&&sig.buffer){ sig=b64(new Uint8Array(sig.buffer)); }
-    const vr=await fetch('/api/wallet/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address:address,signature:typeof sig==='string'?sig:b64(sig),nonce:nj.nonce})});
+    let sigStr;
+    if(typeof sig==='string'){ sigStr=sig; }
+    else if(sig instanceof Uint8Array){ sigStr=b64(sig); }
+    else if(sig&&sig.buffer){ sigStr=b64(new Uint8Array(sig.buffer)); }
+    else if(sig&&sig.length){ sigStr=b64(Uint8Array.from(sig)); }
+    else { throw new Error('Unexpected signature format'); }
+    const vr=await fetch('/api/wallet/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address:address,signature:sigStr,nonce:nj.nonce})});
     const vj=await vr.json(); if(!vr.ok) throw new Error(vj?.error?.message||'verify failed');
     return address;
   },
