@@ -87,8 +87,10 @@ export async function consumeNonce(address: string): Promise<string | null> {
 
 /**
  * Verify an ed25519 signature of `message` by the Algorand address.
- * tweetnacl.sign.detached.verify is what Pera's signData produces (it signs
- * the raw message bytes). `signature` is base64 (Pera returns Uint8Array).
+ * Pera Wallet's `signData` (perawallet/connect 1.10.x) signs the message
+ * prefixed with the two bytes "MX" ([77, 88]) — its `verifySignature` checks
+ * nacl.sign.detached.verify("MX" + msg, sig, pub). Some wallets sign the raw
+ * message. Accept both. `signature` is base64.
  */
 export function verifySignature(address: string, message: string, signatureB64: string): boolean {
   try {
@@ -97,7 +99,11 @@ export function verifySignature(address: string, message: string, signatureB64: 
     const sig = Buffer.from(signatureB64, 'base64'); // Buffer is a Uint8Array
     if (sig.length !== 64) return false;
     const msg = Buffer.from(message, 'utf8');
-    return nacl.sign.detached.verify(new Uint8Array(msg), new Uint8Array(sig), new Uint8Array(pub));
+    const mx = Buffer.concat([Buffer.from([77, 88]), msg]);
+    return (
+      nacl.sign.detached.verify(new Uint8Array(mx), new Uint8Array(sig), new Uint8Array(pub)) ||
+      nacl.sign.detached.verify(new Uint8Array(msg), new Uint8Array(sig), new Uint8Array(pub))
+    );
   } catch (e) {
     return false;
   }

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "Documents/projects/datom-maps/evershop/packages/evershop/src/modules/storefronts/services/pages.ts"
+        ],
+        "createdAt": "2026-12-15T13:53:51.478Z",
+        "reason": "identity is the datom.maps design system: matches the main datom.maps app-html font stack (Inter/system-ui) so the proxied EverShop storefront pages look like the same product"
+      }
+    ]
+  }
+}
