@@ -240,7 +240,7 @@ let itemId2;
   const page = await fetch(`${BASE}/s/${slug}`);
   const html = await page.text();
   check('GET /s/:slug -> 200 HTML with items', page.status === 200 && html.includes('Pho Special') && html.includes('Spring Rolls'));
-  check('/s/:slug is QR direct-pay (no login): qrcode-generator + algorand:// URI + order note, no wallet login required', html.includes('qrcode-generator') && html.includes('algorand://') && html.includes('xnote=') && html.includes('Scan to pay') && !html.includes('signinBtn'));
+  check('/s/:slug is QR direct-pay (no login): qrcode-generator + algorand:// URI + order note, no wallet login required', html.includes('window.qrcode') && html.includes('algorand://') && html.includes('xnote=') && html.includes('Scan to pay') && !html.includes('signinBtn') && !html.includes('esm.sh/qrcode'));
   const acct = await fetch(`${BASE}/account/storefronts`);
   const acctHtml = await acct.text();
   check('GET /account/storefronts -> 200 (sign-in shell)', acct.status === 200 && acctHtml.includes('Sign in required'));

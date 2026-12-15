@@ -1,3 +1,17 @@
+/**
+ * Server-rendered pages (no React/webpack build required) for the
+ * wallet-auth + storefronts module:
+ *   renderHomePage(wallet, published)          GET /
+ *   renderStorefrontPage(sf, opts)             GET /s/:slug
+ *   renderAccountPage(wallet)                  GET /account/storefronts
+ *
+ * Client-side code is a few KB of vanilla JS; Pera WalletConnect + algosdk
+ * are loaded from esm.sh at click time (no build-time dependency):
+ *   https://esm.sh/@perawallet/connect@1.10.2?bundle
+ *   https://esm.sh/algosdk@3.5.2?bundle (same v3 as Pera 1.10.2's signTransaction)
+ * Algorand mainnet API: https://mainnet-api.algonode.cloud
+ */
+import { QR_LIB_SOURCE } from './qrlib.js';
 export function esc(s) {
     return String(s ?? '')
         .replace(/&/g, '&amp;')
@@ -153,6 +167,7 @@ ${opts.preview ? '<div class="err">Draft preview — publish from the console to
   </div>
 </div>
 
+<script>${QR_LIB_SOURCE}</script>
 <script type="module">
 const SHOP=${JSON.stringify({ slug: sf.slug, payments: sf.payments, owner: sf.owner })};
 const ITEMS=${list};
@@ -171,10 +186,8 @@ window.closeQr=function(){ document.getElementById('qrBack').classList.remove('o
 window.copyAddr=function(){ const a=document.getElementById('qrAddr').textContent; navigator.clipboard && navigator.clipboard.writeText(a); };
 window.copyNote=function(){ const a=document.getElementById('qrNote').textContent; navigator.clipboard && navigator.clipboard.writeText(a); };
 
-async function qrSvg(text){
-  const mod=await import('https://esm.sh/qrcode-generator@1.4.4?bundle');
-  const qrcode=mod.default||mod;
-  const qr=qrcode(0,'M');
+function qrSvg(text){
+  const qr=window.qrcode(0,'M');
   qr.addData(text);
   qr.make();
   return qr.createSvgTag({cellSize:6, margin:2});
@@ -202,7 +215,7 @@ window.checkout=async function(){
     // Algorand URI (ARC-26 / BIP-21 style): amount in micro units, asset omitted for ALGO, xnote = order id
     const uri='algorand://'+order.pay_to+'?amount='+order.total+(asset===0?'':'&asset='+asset)+'&xnote='+encodeURIComponent(order.id);
     document.getElementById('qrOpen').href=uri;
-    document.getElementById('qrBox').innerHTML=await qrSvg(uri);
+    document.getElementById('qrBox').innerHTML=qrSvg(uri);
     setState('Waiting for payment…');
     document.getElementById('qrBack').classList.add('open');
     startPolling(order);
