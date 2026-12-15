@@ -44,7 +44,7 @@ import {
   txUsedByOtherOrder,
   RepoError
 } from './services/storefrontRepo.js';
-import { verifyPaymentForOrder } from './services/verifyPayment.js';
+import { verifyPaymentForOrder, findPaymentByNote } from './services/verifyPayment.js';
 import { datom } from '../datom/client.js';
 import {
   renderStorefrontPage,
@@ -238,6 +238,59 @@ app.post('/api/storefronts/:slug/orders/:id/tx', wrap(async (req, res) => {
 }));
 
 /* ------------------------------ pages ------------------------------------ */
+
+/**
+ * POST /api/storefronts/:slug/orders/:id/check — QR direct-pay polling.
+ * The shopper scanned the order QR (algorand:// URI with amount + asset +
+ * xnote=<order id>) and paid from ANY wallet; no login. The server checks
+ * the indexer for a confirmed payment to the merchant carrying this order id
+ * in the note, verifies it, and marks the order paid. No body needed.
+ */
+app.post('/api/storefronts/:slug/orders/:id/check', wrap(async (req, res) => {
+  const slug = String(req.params.slug);
+  const orderId = String(req.params.id);
+  const order = await getOrder(slug, orderId);
+  if (!order) return sendError(res, 404, 'Order not found');
+  if (order.status === 'paid') {
+    return res.json({ order, payment_status: 'paid', message: 'Order is already paid', tx_id: order.tx_id || '' });
+  }
+  if (!['cart', 'paying'].includes(order.status)) {
+    return sendError(res, 409, `Order is ${order.status}`);
+  }
+  const sf = await getStorefront(slug);
+  if (!sf) return sendError(res, 404, 'Storefront not found');
+  const payment = await findPaymentByNote({
+    merchant: order.pay_to,
+    notePrefix: orderId,
+    assetId: order.pay_asset,
+    expectedMicro: order.total
+  });
+  if (!payment) {
+    return res.json({ payment_status: order.status, pending: true, message: 'Waiting for payment…' });
+  }
+  // Reuse the same verification checks the tx path does (receiver, asset,
+  // amount, replay guard) — the payment was found by note, so it is checked
+  // against the order before being recorded.
+  const orderEntityId = `order:${slug}/${orderId}`;
+  const result = await verifyPaymentForOrder({
+    txId: payment.id,
+    merchant: order.pay_to,
+    assetId: order.pay_asset,
+    expectedMicro: order.total,
+    txUsedByOtherOrder: (t) => txUsedByOtherOrder(t, orderEntityId)
+  });
+  if (!result.ok) {
+    return sendError(res, 400, result.message, { code: result.code });
+  }
+  const paid = await markOrderPaid(slug, orderId, payment.id, payment.confirmedRound, payment.sender);
+  res.json({
+    order: paid,
+    payment_status: 'paid',
+    tx_id: payment.id,
+    confirmed_round: payment.confirmedRound,
+    message: result.message
+  });
+}));
 
 app.get('/s/:slug', wrap(async (req, res) => {
   const slug = String(req.params.slug);

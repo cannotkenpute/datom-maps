@@ -99,3 +99,92 @@ export async function verifyPaymentForOrder(params) {
         message: `Verified ${payment.amount / 1_000_000} ${assetId === 0 ? 'ALGO' : `asset ${assetId}`} at round ${payment.confirmedRound}`
     };
 }
+function txnToPayment(txn) {
+    if (!txn || !txn.id)
+        return null;
+    if (txn['tx-type'] === 'pay' && txn['payment-transaction']) {
+        const p = txn['payment-transaction'];
+        return {
+            id: txn.id,
+            confirmedRound: txn['confirmed-round'] || 0,
+            sender: txn.sender || '',
+            receiver: p.receiver || '',
+            assetId: ALGO_ASSET_ID,
+            amount: Number(p.amount || 0),
+            note: txn.note
+        };
+    }
+    if (txn['tx-type'] === 'axfer' && txn['asset-transfer-transaction']) {
+        const a = txn['asset-transfer-transaction'];
+        return {
+            id: txn.id,
+            confirmedRound: txn['confirmed-round'] || 0,
+            sender: txn.sender || '',
+            receiver: a.receiver || '',
+            assetId: Number(a['asset-id'] || 0),
+            amount: Number(a.amount || 0),
+            note: txn.note
+        };
+    }
+    return null;
+}
+/**
+ * QR direct-pay: find a confirmed payment to `merchant` carrying `notePrefix`
+ * in the note (the order id) — the shopper scanned the order QR and paid
+ * with any wallet. Queries the indexer's account-transactions endpoint with
+ * note-prefix. Returns the newest matching payment, or null.
+ */
+export async function findPaymentByNote(params) {
+    const { merchant, notePrefix, assetId, expectedMicro } = params;
+    if (!merchant || !notePrefix)
+        return null;
+    const b64 = Buffer.from(notePrefix, 'utf8').toString('base64').replace(/=+$/, '');
+    const qs = new URLSearchParams({
+        'note-prefix': b64,
+        limit: '20'
+    });
+    if (assetId !== ALGO_ASSET_ID) {
+        qs.set('tx-type', 'axfer');
+        qs.set('asset-id', String(assetId));
+    }
+    else {
+        qs.set('tx-type', 'pay');
+    }
+    let res;
+    try {
+        res = await fetch(`${indexerBaseUrl()}/v2/accounts/${encodeURIComponent(merchant)}/transactions?${qs.toString()}`, {
+            headers: { Accept: 'application/json' }
+        });
+    }
+    catch (e) {
+        return null;
+    }
+    if (!res.ok)
+        return null;
+    let body;
+    try {
+        body = (await res.json());
+    }
+    catch (e) {
+        return null;
+    }
+    const txns = Array.isArray(body?.transactions) ? body.transactions : [];
+    for (const t of txns) {
+        const p = txnToPayment(t);
+        if (!p)
+            continue;
+        if (!p.confirmedRound)
+            continue;
+        if (p.receiver !== merchant)
+            continue;
+        if (p.assetId !== assetId)
+            continue;
+        if (p.amount < expectedMicro)
+            continue;
+        return p;
+    }
+    return null;
+}
+export function receiptBaseAmount(total) {
+    return Math.round(Number(total) * 1_000_000);
+}

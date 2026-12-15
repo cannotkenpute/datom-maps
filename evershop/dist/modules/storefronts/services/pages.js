@@ -96,7 +96,6 @@ window.signIn=async()=>{try{await DatomWallet.signIn(); location.reload();}catch
 }
 export function renderStorefrontPage(sf, opts) {
     const list = JSON.stringify(sf.items);
-    const pay = JSON.stringify(sf.payments);
     const itemsHtml = sf.items
         .map((it) => `<div class="item" data-id="${esc(it.id)}">
         <div class="grp">${esc(it.group || 'Menu')}</div>
@@ -106,6 +105,7 @@ export function renderStorefrontPage(sf, opts) {
         <button class="btn sm" onclick="addToCart('${esc(it.id)}')">Add</button></div>
       </div>`)
         .join('');
+    const assets = (sf.payments.assets || [0]).map((a) => `<option value="${a}">${a === 0 ? 'ALGO' : a === 31566704 ? 'USDC' : 'ATLS'}</option>`).join('');
     return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(sf.name)} — datom.maps</title><style>${BASE_CSS}
 :root{--accent:${esc(sf.branding.accent || '#0a5cd1')}}
@@ -114,81 +114,121 @@ body{background:${sf.branding.bg === 'dark' ? '#12161b' : '#f3f5f7'};${sf.brandi
 .hero h1{margin:0;font-size:26px}.hero .blurb{color:var(--muted);margin-top:4px}
 .tpl-${esc(sf.template)} .grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .cartbar{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:12px 18px;display:flex;gap:12px;align-items:center;z-index:40}
+.qr-back{position:fixed;inset:0;background:rgba(16,20,25,.55);display:none;align-items:flex-start;justify-content:center;padding:32px 14px;overflow:auto;z-index:80}
+.qr-back.open{display:flex}
+.qr-card{width:100%;max-width:420px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.qr-card h2{margin:0 0 2px;font-size:18px}.qr-card .sub{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+.qr-box{display:flex;justify-content:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;margin:6px 0 10px}
+.qr-box svg{width:240px;height:240px;display:block}
+.qr-row{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:6px 0;flex-wrap:wrap}
+.qr-addr{font-family:var(--mono);font-size:11.5px;word-break:break-all;flex:1;min-width:0}
+.qr-amt{font-family:var(--mono);font-weight:700;font-size:15px}
+.qr-note{font-family:var(--mono);font-size:11.5px}
+.qr-state{margin-top:10px;font-size:13px;min-height:20px}
+.qr-state.ok{color:var(--ok);font-weight:700}.qr-state.err{color:var(--danger)}
 </style></head><body>
 <div class="top"><a class="brand" href="/">datom.maps</a><span class="pill">/s/${esc(sf.slug)}</span><span class="grow"></span>
 ${opts.isOwner ? `<span class="pill">owner preview</span><a class="btn" href="/account/storefronts">Console</a>` : ''}
-${opts.wallet ? `<span class="mono" title="${esc(opts.wallet)}">${esc(opts.wallet.slice(0, 6))}…${esc(opts.wallet.slice(-6))}</span><button class="btn" onclick="DatomWallet.signOut()">Log out</button>` : `<button class="btn primary" id="signinBtn" onclick="signIn()">Sign in with Pera Wallet</button>`}
 </div>
 <div class="hero tpl-${esc(sf.template)}"><h1>${esc(sf.name)}</h1><div class="blurb">${esc(sf.blurb || '')}</div>
 ${opts.preview ? '<div class="err">Draft preview — publish from the console to open this page to the public.</div>' : ''}
-<div class="muted" style="margin-top:6px">Pay with <b>Pera Wallet</b> · ${(sf.payments.assets || []).map((a) => (a === 0 ? 'ALGO' : a === 31566704 ? 'USDC' : 'ATLS')).join(' / ')}</div></div>
+<div class="muted" style="margin-top:6px">Scan to pay with <b>any Algorand wallet</b> — no login, no account · ${(sf.payments.assets || []).map((a) => (a === 0 ? 'ALGO' : a === 31566704 ? 'USDC' : 'ATLS')).join(' / ')}</div></div>
 <div class="wrap">
 <div class="grid" id="items">${itemsHtml || '<div class="empty">No items yet.</div>'}</div>
 </div>
 <div class="cartbar"><div id="cartSummary" class="grow muted">Cart empty</div>
-<select id="assetSel" class="field" style="width:auto;border:1px solid var(--line);border-radius:8px;padding:8px">${(sf.payments.assets || [0]).map((a) => `<option value="${a}">${a === 0 ? 'ALGO' : a === 31566704 ? 'USDC' : 'ATLS'}</option>`).join('')}</select>
-<button class="btn primary" id="checkoutBtn" onclick="checkout()">Checkout with Pera</button></div>
-<div id="payState" class="muted" style="padding:8px 18px 40px"></div>
+<select id="assetSel" class="field" style="width:auto;border:1px solid var(--line);border-radius:8px;padding:8px">${assets}</select>
+<button class="btn primary" id="checkoutBtn" onclick="checkout()">Pay</button></div>
+
+<div class="qr-back" id="qrBack" onclick="if(event.target===this) closeQr()">
+  <div class="qr-card">
+    <div class="row"><h2 id="qrTitle">Pay this order</h2><span class="grow"></span><button class="btn sm" onclick="closeQr()">Close</button></div>
+    <div class="sub" id="qrSub">Scan the QR with your Algorand wallet, or send to the address below.</div>
+    <div class="qr-box" id="qrBox"></div>
+    <div class="qr-row"><span class="qr-amt" id="qrAmt"></span><span class="grow"></span><a class="btn sm" id="qrOpen" href="#">Open in wallet</a></div>
+    <div class="qr-row"><span class="muted">Send to</span><span class="qr-addr" id="qrAddr"></span><button class="btn sm" onclick="copyAddr()">Copy</button></div>
+    <div class="qr-row"><span class="muted">Note (keep this — it matches your payment)</span><span class="qr-note" id="qrNote"></span><button class="btn sm" onclick="copyNote()">Copy</button></div>
+    <div class="qr-state" id="qrState"></div>
+    <div class="muted" style="margin-top:8px">Payment is detected automatically on-chain — you can close this and come back to this page.</div>
+  </div>
+</div>
+
 <script type="module">
 const SHOP=${JSON.stringify({ slug: sf.slug, payments: sf.payments, owner: sf.owner })};
 const ITEMS=${list};
 const ASSET_NAMES={0:'ALGO',31566704:'USDC',3804567837:'ATLS'};
-const ALGO_DECIMALS=6;
 let cart={};
-${walletClientJs()}
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fmtAmt(v){const n=Number(v||0)/1e6; return n.toFixed(n>=1?2:6).replace(/\.?0+$/,'');}
 window.addToCart=function(id){cart[id]=(cart[id]||0)+1; renderCart();};
 window.removeFromCart=function(id){delete cart[id]; renderCart();};
-function renderCart(){const entries=Object.entries(cart).filter(([,q])=>q>0); const el=document.getElementById('cartSummary'); if(!entries.length){el.textContent='Cart empty';return;} el.innerHTML=entries.map(([id,q])=>{const it=ITEMS.find(i=>i.id===id);return '<span style="margin-right:8px">'+q+'× '+escapeHtml(it?it.name:id)+' <a href="#" onclick="event.preventDefault();removeFromCart(\\''+id+'\\')">×</a></span>';}).join('');}
+function renderCart(){const entries=Object.entries(cart).filter(([,q])=>q>0); const el=document.getElementById('cartSummary'); if(!entries.length){el.textContent='Cart empty';return;} el.innerHTML=entries.map(([id,q])=>{const it=ITEMS.find(i=>i.id===id);return '<span style="margin-right:10px">'+escHtml(q)+'× '+escHtml(it?it.name:id)+' <a href="#" onclick="removeFromCart(\\''+escHtml(id)+'\\');return false">×</a></span>';}).join('');}
 window.renderCart=renderCart; window.removeFromCart=removeFromCart;
-function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-window.signIn=async()=>{try{await DatomWallet.signIn(); location.reload();}catch(e){toast(e.message||'Sign in failed');}};
+
+// ---- QR direct-pay checkout (no login) ----------------------------------
+let currentOrder=null; let pollTimer=null;
+window.closeQr=function(){ document.getElementById('qrBack').classList.remove('open'); };
+window.copyAddr=function(){ const a=document.getElementById('qrAddr').textContent; navigator.clipboard && navigator.clipboard.writeText(a); };
+window.copyNote=function(){ const a=document.getElementById('qrNote').textContent; navigator.clipboard && navigator.clipboard.writeText(a); };
+
+async function qrSvg(text){
+  const mod=await import('https://esm.sh/qrcode-generator@1.4.4?bundle');
+  const qrcode=mod.default||mod;
+  const qr=qrcode(0,'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({cellSize:6, margin:2});
+}
+function setState(msg, cls){ const el=document.getElementById('qrState'); el.className='qr-state'+(cls?' '+cls:''); el.innerHTML=msg; }
 
 window.checkout=async function(){
-  const btn=document.getElementById('checkoutBtn'); const state=document.getElementById('payState');
+  const btn=document.getElementById('checkoutBtn');
   const entries=Object.entries(cart).filter(([,q])=>q>0);
-  if(!entries.length){toast('Add an item first');return;}
+  if(!entries.length){ alert('Add an item first'); return; }
   const asset=Number(document.getElementById('assetSel').value);
-  btn.disabled=true; state.textContent='Creating order…';
+  btn.disabled=true;
   try{
-    // 1. order on the server (cart -> paying)
-    let buyer='';
-    try{ const meRes=await fetch('/api/wallet/me'); if(meRes.ok){buyer=(await meRes.json()).address||'';} }catch(e){}
-    const or=await fetch('/api/storefronts/'+encodeURIComponent(SHOP.slug)+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:entries.map(([id,q])=>[id,q]),asset:asset,buyer:buyer||undefined})});
-    const orText=await or.text(); let oj=null; try{ oj=JSON.parse(orText); }catch(e){ throw new Error('order: HTTP '+or.status+' non-JSON '+orText.slice(0,160)); }
+    const or=await fetch('/api/storefronts/'+encodeURIComponent(SHOP.slug)+'/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:entries.map(([id,q])=>[id,q]),asset:asset})});
+    const txt=await or.text(); let oj=null; try{oj=JSON.parse(txt);}catch(e){ throw new Error('order: HTTP '+or.status+' '+txt.slice(0,120)); }
     if(!or.ok) throw new Error((oj&&oj.error&&oj.error.message)||('order failed: HTTP '+or.status));
-    const order=oj.order; state.textContent='Order '+order.id+' created ('+(order.total/1e6)+' '+ASSET_NAMES[asset]+'). Opening Pera Wallet…';
-    // 2. pay with Pera Wallet
-    const pera=await DatomWallet.pera();
-    let accts=await pera.reconnectSession().catch(()=>[]);
-    if(!accts||!accts.length){accts=await pera.connect();}
-    const sender=accts[0]; if(!sender) throw new Error('No account');
-    const algoMod=await import(ALGOSDK_URL); const algosdk=algoMod.default||algoMod;
-    const client=new algosdk.Algodv2('','https://mainnet-api.algonode.cloud','');
-    const params=await client.getTransactionParams().do();
-    const merchant=order.pay_to;
-    let txn;
-    if(asset===0){ txn=algosdk.makePaymentTxnWithSuggestedParamsFromObject({sender:sender,receiver:merchant,amount:BigInt(order.total),suggestedParams:params}); }
-    else { txn=algosdk.makeAssetTransferTxnWithSuggestedParamsFromObject({sender:sender,receiver:merchant,amount:BigInt(order.total),assetIndex:asset,suggestedParams:params}); }
-    const signed=await pera.signTransaction([[{txn,signers:[sender]}]]);
-    const raw=signed[0];
-    let sent=null; let txId='';
-    try{ sent=await client.sendRawTransaction(raw).do(); txId=sent?.txId||sent?.txid||''; }catch(e){ throw new Error('sendRawTransaction: '+(e && e.message || e)); }
-    if(!txId) txId=txn.txID();
-    state.textContent='Transaction '+txId.slice(0,12)+'… sent. Verifying on-chain…';
-    // 3. verify via indexer (retry a few times for confirmation)
-    for(let attempt=0;attempt<8;attempt++){
-      const vr=await fetch('/api/storefronts/'+encodeURIComponent(SHOP.slug)+'/orders/'+encodeURIComponent(order.id)+'/tx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tx_id:txId})});
-      const vt=await vr.text(); let vj=null; try{ vj=JSON.parse(vt); }catch(e){ vj={error:{message:'verify: HTTP '+vr.status+' non-JSON '+vt.slice(0,160)}}; }
-      if(vr.ok&&vj.payment_status==='paid'){ state.innerHTML='<span class="ok">Paid ✓ '+escapeHtml(vj.message||'')+' · tx '+escapeHtml(txId.slice(0,16))+'…</span>'; toast('Payment verified on-chain'); return; }
-      const code=vj?.error?.code;
-      if(code&&code!=='TX_NOT_FOUND'&&code!=='TX_UNCONFIRMED'){ state.innerHTML='<span class="err">Payment verification failed: '+escapeHtml(vj.error.message)+'</span>'; toast(vj.error.message); return; }
-      state.textContent=(vj?.error?.message||'Waiting for confirmation…');
-      await new Promise(r=>setTimeout(r,3500));
-    }
-    state.textContent='Not confirmed in time — check your wallet and try again with the same order.';
-  }catch(e){ state.innerHTML='<span class="err">'+escapeHtml(e.message||'Checkout failed')+'</span>'; toast(e.message||'Checkout failed'); }
+    const order=oj.order; currentOrder=order;
+    const assetName=ASSET_NAMES[asset]||String(asset);
+    const qty=order.items.reduce((a,[,q])=>a+q,0);
+    document.getElementById('qrTitle').textContent='Pay '+fmtAmt(order.total)+' '+assetName;
+    document.getElementById('qrSub').textContent=(qty)+' item'+(qty===1?'':'s')+' · order '+order.id;
+    document.getElementById('qrAmt').textContent=fmtAmt(order.total)+' '+assetName;
+    document.getElementById('qrAddr').textContent=order.pay_to;
+    document.getElementById('qrNote').textContent=order.id;
+    // Algorand URI (ARC-26 / BIP-21 style): amount in micro units, asset omitted for ALGO, xnote = order id
+    const uri='algorand://'+order.pay_to+'?amount='+order.total+(asset===0?'':'&asset='+asset)+'&xnote='+encodeURIComponent(order.id);
+    document.getElementById('qrOpen').href=uri;
+    document.getElementById('qrBox').innerHTML=await qrSvg(uri);
+    setState('Waiting for payment…');
+    document.getElementById('qrBack').classList.add('open');
+    startPolling(order);
+  }catch(e){ alert(e.message||'Checkout failed'); }
   finally{ btn.disabled=false; }
 };
+function startPolling(order){
+  if(pollTimer) clearInterval(pollTimer);
+  let attempts=0;
+  const tick=async()=>{
+    attempts++;
+    try{
+      const r=await fetch('/api/storefronts/'+encodeURIComponent(SHOP.slug)+'/orders/'+encodeURIComponent(order.id)+'/check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      const j=await r.json().catch(()=>({}));
+      if(r.ok && j.payment_status==='paid'){
+        clearInterval(pollTimer); pollTimer=null;
+        setState('Paid ✓ tx '+String(j.tx_id||'').slice(0,16)+'…','ok');
+        cart={}; renderCart();
+        return;
+      }
+      if(r.ok && j.pending){ if(attempts>40) setState('Still waiting for the payment to confirm on-chain…'); }
+    }catch(e){}
+  };
+  tick();
+  pollTimer=setInterval(tick, 3000);
+}
 </script></body></html>`;
 }
 /** Client JS for /account/storefronts (kept out of template literals). */
