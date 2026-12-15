@@ -1,9 +1,9 @@
 # datom.maps
 
-**`datom.maps`** is an open, decentralized global map and place-discovery application built on the **[datom.world](https://datom.world)** architecture and compiled natively with **[Jolt](https://github.com/jolt-lang/jolt)** (Clojure compiled to native code on Chez Scheme — **zero JVM**) and **[jolt-http](https://github.com/cannotkenpute/jolt-http)**.
+**`datom.maps`** is an open, decentralized global map and place-discovery application built on the **[datom.world](https://datom.world)** architecture and compiled natively with **[Jolt](https://github.com/jolt-lang/jolt)** (Clojure compiled to native code on Chez Scheme — **zero JVM**) and **[dao-http](https://github.com/cannotkenpute/dao-http)**.
 
 One pure Clojure core (`mobile-core/`) drives three thin client shells:
-1. **`jolt-http` Web & Desktop Server** — Pure native Jolt HTTP/1.1 server (`jolt-http.server`) serving a full Google Maps-class Leaflet + Pera WalletConnect web application with zero Node.js or JVM runtime required.
+1. **`dao-http` Web & Desktop Server** — Pure native Jolt HTTP/1.1 server (`dao-http.server`) serving a full Google Maps-class Leaflet + Pera WalletConnect web application with zero Node.js or JVM runtime required.
 2. **Native iOS (`ios-uikit-osm/`)** — Pure `UIKit` + custom OpenStreetMap tile/gesture engine (`OSMMapView`), zero Apple `MapKit`, cross-compiled via Jolt (`tpb64l`, `--closed-world --no-trace`) into a **~9.2 MB** `.ipa`.
 3. **Native Android (`android/`)** — Kotlin + `OSMDroid` + JNI bridge (`libdatom_mobile.so`).
 
@@ -15,10 +15,10 @@ One pure Clojure core (`mobile-core/`) drives three thin client shells:
 - [How `datom.maps` Fits Into `datom.world`](#how-datommaps-fits-into-datomworld)
 - [Architecture & How It Works](#architecture--how-it-works)
 - [ATLS Token Economy & Pera Wallet](#atls-token-economy--pera-wallet)
-- [Clone, Compile & Run on Your Own Devices with `jolt-http`](#clone-compile--run-on-your-own-devices-with-jolt-http)
+- [Clone, Compile & Run on Your Own Devices with `dao-http`](#clone-compile--run-on-your-own-devices-with-dao-http)
   - [1. Install Jolt](#1-install-jolt)
-  - [2. Option A — Quick Clone & Run (`jolt-http` via Git)](#2-option-a--quick-clone--run-jolt-http-via-git)
-  - [3. Option B — Clone Side-by-Side with `jolt-http` & Compile a Native Binary](#3-option-b--clone-side-by-side-with-jolt-http--compile-a-native-binary)
+  - [2. Option A — Quick Clone & Run (`dao-http` via Git)](#2-option-a--quick-clone--run-dao-http-via-git)
+  - [3. Option B — Clone Side-by-Side with `dao-http` & Compile a Native Binary](#3-option-b--clone-side-by-side-with-dao-http--compile-a-native-binary)
   - [4. Access from Phones, Tablets & Other Devices on Your Network](#4-access-from-phones-tablets--other-devices-on-your-network)
   - [5. Build & Sideload the Native iOS App (`.ipa`)](#5-build--sideload-the-native-ios-app-ipa)
   - [6. Build the Native Android App](#6-build-the-native-android-app)
@@ -64,16 +64,16 @@ One pure Clojure core (`mobile-core/`) drives three thin client shells:
 2. **Interpretation Creates Semantics (One Core, Many Perspectives)**:
    - UI shells do not own business logic. Every user interaction is emitted as a plain data event (`{"type": "select-place", "id": "..."}`, `{"type": "settings-update", "distance_unit": "km"}`, etc.).
    - `datom.maps.mobile.state/reduce-state` folds events into immutable state and emits declarative `:effects` (`[:open-url ...]`, `[:share-text ...]`, `[:pick-photo]`, `[:request-location]`).
-   - `datom.maps.mobile.state/view-model` projects that state into a single canonical JSON view-model interpreted simultaneously by `jolt-http` (Web), `UIKit` (iOS), and `OSMDroid` (Android).
-3. **Zero-JVM Native Execution via Jolt & `jolt-http`**:
-   - Instead of pulling in a JVM runtime or Node.js backend, `datom.maps` runs on **Jolt** (Clojure on Chez Scheme) and **[`jolt-http`](https://github.com/cannotkenpute/jolt-http)** (HTTP/1.1 client & server built directly over `jolt.socket.native` and OpenSSL via `jolt.ffi`).
+   - `datom.maps.mobile.state/view-model` projects that state into a single canonical JSON view-model interpreted simultaneously by `dao-http` (Web), `UIKit` (iOS), and `OSMDroid` (Android).
+3. **Zero-JVM Native Execution via Jolt & `dao-http`**:
+   - Instead of pulling in a JVM runtime or Node.js backend, `datom.maps` runs on **Jolt** (Clojure on Chez Scheme) and **[`dao-http`](https://github.com/cannotkenpute/dao-http)** (HTTP/1.1 client & server built directly over `jolt.socket.native` and OpenSSL via `jolt.ffi`).
 
 ```mermaid
 flowchart TD
     D5["Global datom.world/d5 Node<br/>(Overture + OSM + Community Datoms)"]
     ALGO["Algorand Mainnet<br/>Pera Wallet · ATLS (ASA 3804567837)"]
     CORE["mobile-core (Jolt Clojure)<br/>state · search · catalog · contributions · wallet · ffi"]
-    WEB["jolt-http Web/Desktop App<br/>(jolt-http.server + Leaflet + Pera Connect)"]
+    WEB["dao-http Web/Desktop App<br/>(dao-http.server + Leaflet + Pera Connect)"]
     IOS["iOS Native App (ios-uikit-osm)<br/>(UIKit + OSMMapView · ~9.2 MB IPA)"]
     AND["Android Native App (android)<br/>(Kotlin + OSMDroid + JNI)"]
 
@@ -92,8 +92,8 @@ flowchart TD
 
 ```text
 datom-maps/
-├── mobile-core/                         # Shared pure-Clojure Jolt core + jolt-http web server
-│   ├── deps.edn                         # Jolt paths & :http / :http-local aliases for jolt-http
+├── mobile-core/                         # Shared pure-Clojure Jolt core + dao-http web server
+│   ├── deps.edn                         # Jolt paths & :http / :http-local aliases for dao-http
 │   ├── include/datom_mobile.h           # C FFI header shared by iOS and Android
 │   ├── src/datom/maps/mobile/
 │   │   ├── catalog.clj                  # Place loading, categories, deep-link parsing
@@ -102,7 +102,7 @@ datom-maps/
 │   │   ├── contributions.clj            # Review & photo validation, rate limiting, persistence
 │   │   ├── wallet.clj                   # Algorand/Pera state, ATLS (3804567837), d5 datom export
 │   │   ├── ffi.clj                      # C FFI exports + local persistence orchestration
-│   │   └── http_server.clj              # Full jolt-http web application & /api/* datom proxy
+│   │   └── http_server.clj              # Full dao-http web application & /api/* datom proxy
 │   └── test/datom/maps/mobile/
 │       └── core_test.clj                # 9 test suites (61 assertions) covering the core
 ├── ios-uikit-osm/                       # Native iOS UIKit + custom OSM renderer (zero MapKit)
@@ -128,9 +128,9 @@ datom-maps/
 
 ---
 
-## Clone, Compile & Run on Your Own Devices with `jolt-http`
+## Clone, Compile & Run on Your Own Devices with `dao-http`
 
-You can run `datom.maps` locally or compile it into a **self-contained native binary** on macOS or Linux using **[Jolt](https://github.com/jolt-lang/jolt)** and **[`cannotkenpute/jolt-http`](https://github.com/cannotkenpute/jolt-http)** — no JVM, no Docker, and no Node.js required.
+You can run `datom.maps` locally or compile it into a **self-contained native binary** on macOS or Linux using **[Jolt](https://github.com/jolt-lang/jolt)** and **[`cannotkenpute/dao-http`](https://github.com/cannotkenpute/dao-http)** — no JVM, no Docker, and no Node.js required.
 
 ### 1. Install Jolt
 
@@ -151,9 +151,9 @@ jolt --version
 
 ---
 
-### 2. Option A — Quick Clone & Run (`jolt-http` via Git)
+### 2. Option A — Quick Clone & Run (`dao-http` via Git)
 
-`mobile-core/deps.edn` includes an `:http` alias pointing directly to [`https://github.com/cannotkenpute/jolt-http`](https://github.com/cannotkenpute/jolt-http), so Jolt will fetch `jolt-http` automatically:
+`mobile-core/deps.edn` includes an `:http` alias pointing directly to [`https://github.com/cannotkenpute/dao-http`](https://github.com/cannotkenpute/dao-http), so Jolt will fetch `dao-http` automatically:
 
 ```bash
 git clone https://github.com/cannotkenpute/datom-maps.git
@@ -162,7 +162,7 @@ cd datom-maps/mobile-core
 # 1. Run the shared core test suite
 jolt run -m datom.maps.mobile.core-test
 
-# 2. Start the jolt-http web server on port 8788
+# 2. Start the dao-http web server on port 8788
 jolt -M:http -m datom.maps.mobile.http-server 8788
 ```
 
@@ -170,28 +170,28 @@ Open **`http://127.0.0.1:8788`** in your browser.
 
 ---
 
-### 3. Option B — Clone Side-by-Side with `jolt-http` & Compile a Native Binary
+### 3. Option B — Clone Side-by-Side with `dao-http` & Compile a Native Binary
 
-If you want to hack on [`jolt-http`](https://github.com/cannotkenpute/jolt-http) alongside `datom-maps`, use the `jolt-http` CLI process manager, or compile `datom.maps` into a standalone native executable:
+If you want to hack on [`dao-http`](https://github.com/cannotkenpute/dao-http) alongside `datom-maps`, use the `dao-http` CLI process manager, or compile `datom.maps` into a standalone native executable:
 
 ```bash
 # 1. Clone both repositories side-by-side in the same parent folder
-git clone https://github.com/cannotkenpute/jolt-http.git
+git clone https://github.com/cannotkenpute/dao-http.git
 git clone https://github.com/cannotkenpute/datom-maps.git
 
-# 2. (Optional) Compile the standalone jolt-http CLI binary
-cd jolt-http
-jolt build -m jolt-http.cli -o jolt-http
+# 2. (Optional) Compile the standalone dao-http CLI binary
+cd dao-http
+jolt build -m dao-http.cli -o dao-http
 cd ..
 
-# 3. Run datom-maps directly against your local ../jolt-http checkout
+# 3. Run datom-maps directly against your local ../dao-http checkout
 cd datom-maps/mobile-core
 jolt -M:http-local -m datom.maps.mobile.http-server 8788
 ```
 
 #### Compile `datom.maps` Into a Standalone Native Binary
 
-Using Jolt's native compiler (`--closed-world --no-trace --boot small --opt`), you can compile the entire Clojure core + `jolt-http` server into a single native binary (~10 MB) that starts instantly without source files or `jolt` installed:
+Using Jolt's native compiler (`--closed-world --no-trace --boot small --opt`), you can compile the entire Clojure core + `dao-http` server into a single native binary (~10 MB) that starts instantly without source files or `jolt` installed:
 
 ```bash
 cd datom-maps/mobile-core
@@ -211,7 +211,7 @@ jolt -A:http-local build \
 
 ### 4. Access from Phones, Tablets & Other Devices on Your Network
 
-To use your self-hosted `jolt-http` instance from your phone or tablet over Wi-Fi / Tailscale:
+To use your self-hosted `dao-http` instance from your phone or tablet over Wi-Fi / Tailscale:
 - In `mobile-core/src/datom/maps/mobile/http_server.clj`, change `:host "127.0.0.1"` to `:host "0.0.0.0"` (or expose port `8788` over **Tailscale Serve** / **Caddy** / **ngrok** with HTTPS so mobile browsers enable the `navigator.geolocation` GPS prompt on non-localhost origins).
 
 ---
