@@ -1,0 +1,22 @@
+{
+  "name": "datom-maps-evershop",
+  "private": true,
+  "type": "module",
+  "description": "datom.maps storefronts on EverShop modules (datom-only: wallet auth, multi-tenant storefronts, Algorand payments). No SQL.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node dist/modules/storefronts/standalone.js",
+    "verify": "node verify.mjs http://127.0.0.1:3007"
+  },
+  "dependencies": {
+    "algosdk": "^3.5.2",
+    "express": "^4.21.2",
+    "graphql": "^16.11.0",
+    "tweetnacl": "^1.0.3",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.3.1"
+  }
+}
