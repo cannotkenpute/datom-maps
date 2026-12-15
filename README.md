@@ -23,6 +23,7 @@ One pure Clojure core (`mobile-core/`) drives three thin client shells:
   - [4. Build & Sideload the Native iOS App (`.ipa`)](#4-build--sideload-the-native-ios-app-ipa)
   - [5. Build the Native Android App](#5-build-the-native-android-app)
 - [Data & Map Attributions](#data--map-attributions)
+- [Terms of Service & Privacy Policy](#terms-of-service--privacy-policy)
 - [License](#license)
 
 ---
@@ -276,6 +277,15 @@ The native iOS app (`ios-uikit-osm/`) compiles Clojure (`mobile-core`) + Objecti
 - **OpenStreetMap** — © OpenStreetMap contributors (ODbL)
 - **Public Routing, Tiles & Geocoding** — Esri World Imagery, OpenTopoMap, OSRM, Nominatim, and open civic datasets
 - **Stock city photos** — Unsplash
+
+---
+
+## Terms of Service & Privacy Policy
+
+datom.maps has no central operator, no account database and no analytics. Your data lives on the node you use (or in the datom.world streams you choose to publish to), is identified by your self-custodied Algorand wallet, and is exportable as `datom.world/d5` datoms at any time. **No one except you can control it** — not us, not a node operator — and no one can recover it for you if you lose your wallet or delete your storage, so keep your own backups. Published datoms and on-chain payments are public and permanent.
+
+- **[Terms of Service](TERMS.md)**
+- **[Privacy Policy](PRIVACY.md)**
 
 ---
 
