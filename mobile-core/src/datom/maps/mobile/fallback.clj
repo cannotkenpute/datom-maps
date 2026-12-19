@@ -15,7 +15,8 @@
   (:require [clojure.string :as str]
             [clojure.edn :as edn]
             [clojure.data.json :as json]
-            [clojure.java.io :as io]))
+            [clojure.java.io :as io]
+            [datom.maps.mobile.nodes :as nodes]))
 
 (defn- state-file [dir] (io/file dir "fallback-places.json"))
 
@@ -60,8 +61,10 @@
 
 (defn offer!
   "Store a node's places offer compactly (a JSON string, not Clojure maps) so
-  the hub's heap stays small. Keeps the largest offer per node."
-  [store node-id head places]
+  the hub's heap stays small. Keeps the largest offer per node.
+  `dir` (optional) — when given, logs a `fallback-offer` event."
+  ([store node-id head places] (offer! store nil node-id head places))
+  ([store dir node-id head places]
   (locking store
     (let [clean (->> places (map norm-place) (remove nil?) vec)
           n (count clean)
@@ -77,7 +80,14 @@
                  (if (< n best-count)
                    (assoc-in s [:nodes node-id] (merge prev (dissoc rec :places_json :place_count) {:pushed_at (:pushed_at rec)}))
                    (assoc-in s [:nodes node-id] rec)))))
-      (get-in @store [:nodes node-id]))))
+      (when dir
+        (nodes/log-event!
+         dir {:type "fallback-offer"
+              :node_id node-id
+              :head (when head (str head))
+              :place_count n
+              :accepted (>= n (or (:place_count (get-in @store [:nodes node-id])) 0))}))
+      (get-in @store [:nodes node-id])))))
 
 (defn best-index
   "The offering node with the most places (ties: most recent). Returns
@@ -93,8 +103,10 @@
   Same parameters as the primary: bbox 'minLat,minLon,maxLat,maxLon',
   q (case-insensitive substring over name/category/address), limit (1..1000).
   Returns a result map with :served_by :node-fallback, or nil when there is
-  no fallback index at all."
-  [store params]
+  no fallback index at all.
+  `dir` (optional) — when given, logs a `fallback-served` event."
+  ([store params] (query-fallback store params nil))
+  ([store params dir]
   (when-let [{:keys [node_id head places_json]} (best-index store)]
     (let [places (try (vec (json/read-str places_json)) (catch Exception _ []))
           q (str/lower-case (str/trim (or (get params "q") "")))
@@ -119,12 +131,21 @@
                        (or (empty? q)
                            (str/includes? (str/lower-case (str (get p "name") " " (get p "category") " " (get p "address"))) q)))))
           out (->> places (filter matches) (take limit) vec)]
+      (when dir
+        (nodes/log-event!
+         dir {:type "fallback-served"
+              :node_id (str node_id)
+              :head (str (or head ""))
+              :place_count (count out)
+              :query (if (empty? q) nil (subs q 0 (min 80 (count q))))
+              :bbox (when bbox (str/join "," bbox))
+              :limit limit}))
       {:served_by "node-fallback"
        :node (str node_id)
        :head (str (or head ""))
        :protocol "datom.world/d5"
        :count (count out)
-       :places out})))
+       :places out}))))
 
 ;; Chunked offers: a node sends its places in parts (--chunk N) so each POST
 ;; stays under the boundary body cap. Parts are buffered per node in an atom
@@ -173,7 +194,7 @@
                   n-seen (count (:parts cur))]
               (if (>= n-seen (long total))
                 (let [all (vec (mapcat #(get-in cur [:parts %]) (range (long total))))
-                      rec (offer! store node-id (:head cur) all)]
+                      rec (offer! store dir node-id (:head cur) all)]
                   (swap! pending dissoc node-id)
                   (persist! dir @store)
                   {:status 200 :headers {"Content-Type" "application/json; charset=utf-8"}
@@ -181,7 +202,7 @@
                 {:status 200 :headers {"Content-Type" "application/json; charset=utf-8"}
                  :body (json/write-str {:ok true :node_id node-id :parts_seen n-seen :total total :done false})}))
             ;; single shot
-            (let [rec (offer! store node-id head places)]
+            (let [rec (offer! store dir node-id head places)]
               (persist! dir @store)
               {:status 200 :headers {"Content-Type" "application/json; charset=utf-8"}
                :body (json/write-str {:ok true :node_id node-id :place_count (:place_count rec) :done true})})))))))

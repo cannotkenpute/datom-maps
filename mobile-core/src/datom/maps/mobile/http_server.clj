@@ -165,7 +165,7 @@
       {:status 200
        :headers {"Content-Type" "application/json; charset=utf-8"}
        :body (:body p)}
-      (if-let [fb (fallback/query-fallback @@fallback-store (query-params target))]
+      (if-let [fb (fallback/query-fallback @@fallback-store (query-params target) @account-storage-dir)]
         {:status 200
          :headers {"Content-Type" "application/json; charset=utf-8"
                    "X-Datom-Fallback" "node"
@@ -232,13 +232,17 @@
 
       (and (= method :get) (or (= path "/nodes") (= path "/nodes/cached")))
       (let [cached? (= path "/nodes/cached")
+            log-node (or (query-param target "log") "")
+            log-node (when (re-matches #"n1_[A-Z2-7]{10}" log-node) log-node)
             html (if cached?
-                   (or (nodes/read-cached-page) (nodes/nodes-page @@nodes-store))
-                   (let [h (try (nodes/nodes-page @@nodes-store)
+                   (or (nodes/read-cached-page) (nodes/nodes-page @@nodes-store @account-storage-dir))
+                   (let [_ (try (nodes/online-edges! @nodes-store @account-storage-dir) (catch Throwable _ nil))
+                         h (try (nodes/nodes-page @@nodes-store @account-storage-dir log-node)
                                 (catch Throwable e
                                   (or (nodes/read-cached-page)
                                       (str "<h1>nodes unavailable</h1><p>" (.getMessage e) "</p>"))))]
-                     (try (nodes/write-cached-page! h) (catch Exception _ nil))
+                     (when-not log-node
+                       (try (nodes/write-cached-page! h) (catch Exception _ nil)))
                      h))]
         {:status 200
          :headers {"Content-Type" "text/html; charset=utf-8"
