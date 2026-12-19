@@ -167,7 +167,7 @@
 
       (and (= method :get) (str/starts-with? path "/api/nodes/"))
       (let [nid (subs path (count "/api/nodes/"))
-            rec (get-node @store nid)]
+            rec (get-node store nid)]
         (if rec
           (json-resp 200 {:ok true :node rec})
           (json-resp 404 {:ok false :error "unknown node"})))

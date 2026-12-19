@@ -59,31 +59,34 @@
           (get p :category_group) (assoc "category_group" (str (get p :category_group))))))))
 
 (defn offer!
-  "Store a node's full places list (already assembled). Keeps the largest offer
-  so a partial/older node does not overwrite a fuller copy."
+  "Store a node's places offer compactly (a JSON string, not Clojure maps) so
+  the hub's heap stays small. Keeps the largest offer per node."
   [store node-id head places]
   (locking store
     (let [clean (->> places (map norm-place) (remove nil?) vec)
-          prev (get-in @store [:nodes node-id])
-          best-count (or (:place_count prev) 0)
-          keep-new? (>= (count clean) best-count)
+          n (count clean)
           rec {:node_id node-id
                :head (when head (str head))
-               :place_count (if keep-new? (count clean) best-count)
-               :places (if keep-new? clean (:places prev))
+               :place_count n
+               :places_json (when (pos? n) (json/write-str clean))
                :pushed_at (quot (System/currentTimeMillis) 1000)}]
-      (swap! store #(assoc-in % [:nodes node-id] rec))
-      rec)))
+      (swap! store
+             (fn [s]
+               (let [prev (get-in s [:nodes node-id])
+                     best-count (or (:place_count prev) 0)]
+                 (if (< n best-count)
+                   (assoc-in s [:nodes node-id] (merge prev (dissoc rec :places_json :place_count) {:pushed_at (:pushed_at rec)}))
+                   (assoc-in s [:nodes node-id] rec)))))
+      (get-in @store [:nodes node-id]))))
 
 (defn best-index
   "The offering node with the most places (ties: most recent). Returns
-  {:node_id :head :places :pushed_at} or nil when no node has offered."
+  {:node_id :head :places_json :pushed_at :place_count} or nil."
   [store]
-  (let [with-places (filter #(seq (:places %)) (vals (:nodes store)))
-        best (first (sort-by (juxt (comp - #(count (:places %))) (comp - #(or (:pushed_at %) 0)))
-                             with-places))]
+  (let [with (filter #(and (seq (:places_json %)) (pos? (or (:place_count %) 0))) (vals (:nodes store)))
+        best (first (sort-by (juxt (comp - #(or (:place_count %) 0)) (comp - #(or (:pushed_at %) 0))) with))]
     (when best
-      (select-keys best [:node_id :head :places :pushed_at]))))
+      (select-keys best [:node_id :head :places_json :pushed_at :place_count]))))
 
 (defn query-fallback
   "Answer a /api/datoms/query request from the offered places index.
@@ -92,8 +95,9 @@
   Returns a result map with :served_by :node-fallback, or nil when there is
   no fallback index at all."
   [store params]
-  (when-let [{:keys [node_id head places]} (best-index store)]
-    (let [q (str/lower-case (str/trim (or (get params "q") "")))
+  (when-let [{:keys [node_id head places_json]} (best-index store)]
+    (let [places (try (vec (json/read-str places_json)) (catch Exception _ []))
+          q (str/lower-case (str/trim (or (get params "q") "")))
           limit (-> (or (get params "limit") "200") (str/trim) (parse-long) (or 200) (min 1000) (max 1))
           bbox (let [b (get params "bbox")
                      parts (when (seq (str b)) (mapv #(parse-double (str/trim %)) (str/split b #",")))]
@@ -141,7 +145,7 @@
   (let [b (best-index store)]
     (when b
       {:node_id (:node_id b) :head (str (or (:head b) ""))
-       :place_count (count (:places b)) :pushed_at (:pushed_at b)
+       :place_count (or (:place_count b) 0) :pushed_at (:pushed_at b)
        :pushed_ago_s (when (:pushed_at b) (- (quot (System/currentTimeMillis) 1000) (:pushed_at b)))})))
 
 (defn offer-route
