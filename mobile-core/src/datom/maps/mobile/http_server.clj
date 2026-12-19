@@ -132,6 +132,14 @@
       (and (= method :get) (= path "/api/datoms/query"))
       (proxy-sol :get (clojure.string/replace-first (or target "/api/datoms/query") #"^/api" "") nil)
 
+      ;; d5 datom segments: expose the global chain (head + immutable segment
+      ;; blobs) through this hub so map.datom.world is an alternative source.
+      (and (= method :get) (= path "/api/datoms/head"))
+      (proxy-sol :get "/datoms/head" nil)
+
+      (and (= method :get) (clojure.string/starts-with? path "/api/datoms/segment/"))
+      (proxy-sol :get (clojure.string/replace-first (or target path) #"^/api" "") nil)
+
       (and (= method :post) (= path "/api/contribute/radius"))
       (proxy-sol :post "/contribute/radius" body)
 
