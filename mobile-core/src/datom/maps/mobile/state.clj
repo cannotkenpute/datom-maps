@@ -78,7 +78,17 @@
   (let [cat (:active_category s) q (:search_query s)
         res (search/matching places [] {:query q :category cat})
         matched (cond-> (:places res) (:open_now s) (->> (filter open-now?)))
-        selected (catalog/by-id places (:selected_place_id s))
+        ;; the place's datom provenance (`served_by`: the node holding the shard
+        ;; of the segment its datom lives in) comes from the live query
+        ;; (`sync-places` -> :synced_places), not the static places list.
+        synced-by-id (into {} (map (fn [p] [(get p "id") p])) (:synced_places s))
+        selected (when-let [p (catalog/by-id places (:selected_place_id s))]
+                   (let [sy (get synced-by-id (get p "id"))
+                         sb (get sy "served_by")
+                         seg (get sy "segment")]
+                     (cond-> p
+                       sb (assoc "served_by" sb)
+                       (and seg (not (get p "segment"))) (assoc "segment" seg))))
         center (or (get-in s [:map :center]) (catalog/center places))
         near-markers (let [ms (if (> (count matched) 350)
                                 (take 350 (sort-by (fn [p]

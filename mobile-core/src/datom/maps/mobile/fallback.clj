@@ -57,7 +57,9 @@
                  "lat" (double lat)
                  "lon" (double lon)}
           (get p "category_group") (assoc "category_group" (str (get p "category_group")))
-          (get p :category_group) (assoc "category_group" (str (get p :category_group))))))))
+          (get p :category_group) (assoc "category_group" (str (get p :category_group)))
+          ;; the d5 segment holding the place's datom (for node attribution)
+          (seq (str (or (get p "segment") (get p :segment) ""))) (assoc "segment" (str (or (get p "segment") (get p :segment)))))))))
 
 (defn offer!
   "Store a node's places offer compactly (a JSON string, not Clojure maps) so

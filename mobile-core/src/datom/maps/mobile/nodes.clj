@@ -498,6 +498,78 @@
       (into {}
             (map (fn [s] [s [(nth ids (mod s k))]]) (range N))))))
 
+(defn shard-of
+  "Shard id of a segment hash: int(sha256(hash)[0:4] big-endian) % N.
+  Same function as replica.mjs `shardOf`, so nodes and hub agree.
+  Accepts a hash with or without the `blake3-` prefix."
+  [seg-hash N]
+  (let [h (str seg-hash)
+        body (if (str/starts-with? h "blake3-") (subs h 7) h)
+        n (max 1 (long N))
+        md (java.security.MessageDigest/getInstance "SHA-256")
+        d (.digest md (.getBytes body "UTF-8"))
+        v (bit-and 0xffffffff
+                   (reduce (fn [acc i] (bit-or (bit-shift-left acc 8) (bit-and (aget d i) 0xff)))
+                           0 (range 4)))]
+    (mod v n)))
+
+(defn holders-by-shard
+  "Current shard -> [node-id ...] plan over the online nodes (nil when none)."
+  [store]
+  (let [t (now)
+        ids (online-ids store t)
+        N @shard-count]
+    (when (seq ids)
+      (assign-shards ids N))))
+
+(defn shard-holder-labels
+  "Current shard -> [{:node_id .. :label ..}] for the online plan."
+  [store]
+  (let [t (now)
+        ids (online-ids store t)
+        N @shard-count
+        plan (assign-shards ids N)]
+    (into {}
+          (map (fn [[s nids]]
+                 [s (mapv (fn [nid]
+                            (let [n (get-in @store [:nodes nid])]
+                              {:node_id nid :label (or (:label n) nid)}))
+                          nids)])
+               plan))))
+
+(defn attribute-place
+  "Decorate one place map with `served_by`: the node currently holding the
+  shard of the segment its datom lives in (dynamic — follows the shard plan).
+  `labels` is shard -> [{:node_id :label}]. Returns the place unchanged when
+  it has no segment/shard or no holder is online."
+  [labels place]
+  (let [seg (or (get place "segment") (get place :segment))
+        N @shard-count]
+    (if-let [holders (when (and seg (seq seg)) (get labels (shard-of seg N)))]
+      (let [h (first holders)]
+        (assoc place "served_by"
+               {"node_id" (:node_id h) "label" (:label h)
+                "shard" (shard-of seg N) "n" N
+                "segment" seg}))
+      (if seg
+        (assoc place "served_by" {"shard" (shard-of seg N) "n" N "segment" seg "node_id" nil "label" nil})
+        place))))
+
+(defn attribute-places
+  "Decorate a /api/datoms/query response body (JSON string) with the serving
+  node per place. Returns the re-serialized JSON string."
+  [store body]
+  (try
+    (let [doc (json/read-str (str body))
+          labels (shard-holder-labels store)
+          places (get doc "places")]
+      (if (sequential? places)
+        (json/write-str
+         (assoc doc "places" (mapv #(attribute-place labels %) places)
+                "shard_N" @shard-count))
+        body))
+    (catch Exception _ body)))
+
 (defn active-plan
   "Desired active shards for `nid` given the current online set.
   When `dir` is given, logs a `shards` event whenever the plan for `nid`
