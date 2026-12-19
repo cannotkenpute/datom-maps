@@ -327,7 +327,8 @@
   its IP); a server-side IP lookup wins when it is available.
   `dir` (optional) is where the event history is appended."
   ([store node-id label version caps ip country] (hello! store nil node-id label version caps ip country))
-  ([store dir node-id label version caps ip country]
+  ([store dir node-id label version caps ip country] (hello! store dir node-id label version caps ip country nil))
+  ([store dir node-id label version caps ip country storage-mb]
    (let [was-known? (some? (get-in @store [:nodes node-id]))]
      (locking store
        (swap! store (fn [s]
@@ -342,7 +343,8 @@
                                         :version (let [s (str version)] (when (seq s) (subs s 0 (min 40 (count s)))))
                                         :capabilities (vec (take 20 (map str (or caps []))))
                                         :first_seen (or (:first_seen prev) t)
-                                        :last_seen t})]
+                                        :last_seen t}
+                                       (when (number? storage-mb) {:storage_mb (max 0 (long storage-mb))}))]
                         (assoc-in s [:nodes node-id] rec)))))
      (let [rec (get-in @store [:nodes node-id])]
        (when dir
@@ -389,6 +391,7 @@
                                        (number? (get active "dht_announced")) (assoc :dht_announced (long (get active "dht_announced")))
                                        (number? (get active "dht_peers")) (assoc :dht_peers (long (get active "dht_peers")))
                                        (contains? active "dht_refusal") (assoc :dht_refusal (get active "dht_refusal"))
+                                       (number? (get active "storage_mb")) (assoc :storage_mb (max 0 (long (get active "storage_mb"))))
                                        ;; the node's own DHT address + its peer list (host:port)
                                        (and (string? (get active "dht_addr")) (not (str/blank? (str (get active "dht_addr"))))) (assoc :dht_addr (let [s (str/trim (str (get active "dht_addr")))] (subs s 0 (min 80 (count s)))))
                                        (sequential? (get active "dht_peers_list")) (assoc :dht_peers_list (vec (take 32 (map str (get active "dht_peers_list"))))))))))))
@@ -405,6 +408,7 @@
                         (and (string? (get (or active {}) "dht_node_id")) (not= (str (get active "dht_node_id")) (str (:dht_node_id prev0)))) (assoc :dht_node_id (str (get active "dht_node_id")))
                         (and (number? (get (or active {}) "dht_announced")) (not= (long (get active "dht_announced")) (long (or (:dht_announced prev0) -1)))) (assoc :dht_announced (long (get active "dht_announced")))
                         (and (number? (get (or active {}) "dht_peers")) (not= (long (get active "dht_peers")) (long (or (:dht_peers prev0) -1)))) (assoc :dht_peers (long (get active "dht_peers")))
+                        (and (number? (get (or active {}) "storage_mb")) (not= (long (get active "storage_mb")) (long (or (:storage_mb prev0) -1)))) (assoc :storage_mb (max 0 (long (get active "storage_mb"))))
                         (and ip (not (:country prev0)) (:country rec)) (assoc :country (:country rec)))]
           ;; A heartbeat from a node that had lapsed past the TTL: online edge.
           (when (and (not was-online) (some? prev0))
@@ -489,17 +493,45 @@
        (map first)
        sort))
 
+(def ^:private storage-weight-max 8)
+
+(defn- storage-weight
+  "A node's storage weight from its declared `storage_mb` cap: how many copies of
+  the round-robin ring it fills. Unset/0 (unlimited) counts as 1 — the plain
+  round-robin share. A big declared cap earns up to `storage-weight-max` slots,
+  so a node that offers more disk holds a bigger share of the active shards."
+  [n]
+  (let [mb (long (or (:storage_mb n) 0))]
+    (if (pos? mb)
+      (min storage-weight-max (max 1 (long (Math/ceil (/ (double mb) 1024.0)))))
+      1)))
+
 (defn assign-shards
   "Round-robin assignment of N shards over the online node ids. Every shard has
   exactly one holder while nodes <= N; with more nodes, shards still get one
-  holder each and extra nodes stay idle (they will take over on a failure)."
-  [ids N]
-  (let [ids (vec (sort ids))
-        k (count ids)]
-    (if (zero? k)
-      {}
-      (into {}
-            (map (fn [s] [s [(nth ids (mod s k))]]) (range N))))))
+  holder each and extra nodes stay idle (they will take over on a failure).
+
+  With `weights` ({node-id w}, w >= 1) the ring repeats each id w times, so a
+  node with weight 2 holds about twice the shards. Equal weights (or no
+  weights) is exactly the plain round-robin: shard s -> ids[s mod k]."
+  ([ids N] (assign-shards ids N nil))
+  ([ids N weights]
+   (let [ids (vec (sort ids))
+         k (count ids)]
+     (if (zero? k)
+       {}
+       (let [ring (vec (mapcat (fn [id]
+                                  (let [w (max 1 (long (or (get weights id) 1)))]
+                                    (repeat w id)))
+                                ids))
+             r (count ring)]
+         (into {}
+               (map (fn [s] [s [(nth ring (mod s r))]]) (range N))))))))
+
+(defn- weights-of
+  "Storage weights for the online ids from the node records."
+  [store ids]
+  (into {} (map (fn [id] [id (storage-weight (get-in @store [:nodes id]))]) ids)))
 
 (defn shard-of
   "Shard id of a segment hash: int(sha256(hash)[0:4] big-endian) % N.
@@ -523,7 +555,7 @@
         ids (online-ids store t)
         N @shard-count]
     (when (seq ids)
-      (assign-shards ids N))))
+      (assign-shards ids N (weights-of store ids)))))
 
 (defn shard-holder-labels
   "Current shard -> [{:node_id .. :label ..}] for the online plan."
@@ -531,7 +563,7 @@
   (let [t (now)
         ids (online-ids store t)
         N @shard-count
-        plan (assign-shards ids N)]
+        plan (assign-shards ids N (weights-of store ids))]
     (into {}
           (map (fn [[s nids]]
                  [s (mapv (fn [nid]
@@ -581,7 +613,7 @@
   ([store nid N t] (active-plan store nil nid N t))
   ([store dir nid N t]
   (let [ids (online-ids store t)
-        holders (assign-shards ids N)
+        holders (assign-shards ids N (weights-of store ids))
         mine (->> holders (filter (fn [[_ hs]] (some #(= % nid) hs))) (map key) sort vec)
         plan {:N N
               :node_id nid
@@ -608,7 +640,8 @@
             nid (str/trim (str (or (get b "node_id") "")))]
         (if-not (valid-node-id? nid)
           (json-resp 400 {:ok false :error "node_id must look like n1_XXXXXXXXXX (10 base32 chars)"})
-          (let [rec (hello! store dir nid (get b "label") (get b "version") (get b "capabilities") ip (get b "country"))]
+          (let [smb (let [v (get b "storage_mb")] (when (number? v) (max 0 (long v))))
+                rec (hello! store dir nid (get b "label") (get b "version") (get b "capabilities") ip (get b "country") smb)]
             (persist! dir @store)
             (json-resp 200 {:ok true
                             :node (node-view rec (now))
@@ -817,6 +850,11 @@
                                          (str (long a))
                                          "—") "</td>"
                                 "<td>" (if-let [ib (:inactive_bytes n)] (str (format "%.1f MB" (/ (double ib) 1e6))) "—") "</td>"
+                                "<td>" (let [cap (long (or (:storage_mb n) 0))
+                                             used (+ (long (or (:active_bytes n) 0)) (long (or (:inactive_bytes n) 0)))
+                                             w (if (pos? cap) (min 8 (max 1 (long (Math/ceil (/ (double cap) 1024.0))))) 1)]
+                                         (str (if (pos? cap) (str (format "%.1f GB" (/ (double cap) 1024.0))) "<span class=\"muted\">unlimited</span>")
+                                              " <span class=\"muted\">· w" (int w) " · " (format "%.1f MB" (/ (double used) 1e6)) "</span>")) "</td>"
                                 "<td>" (if-let [d (:dht_node_id n)]
                                          (str "<code title=\"" (esc (str d)) "\">" (esc (subs (str d) 0 (min 10 (count (str d))))) "…</code> <span class=\"muted\">" (or (:dht_announced n) 0) " ann.</span>")
                                          "—") "</td>"
@@ -825,7 +863,7 @@
                                 "<td>" (ago (:last_seen n) t) "</td>"
                                 "<td>" (ago (:first_seen n) t) "</td>"
                                 "</tr>")))
-               (str "<tr><td colspan=\"15\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
+               (str "<tr><td colspan=\"16\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
     (str "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          "<title>datom.maps — Nodes</title>"
@@ -880,7 +918,7 @@
          "<span class=\"pill " (if (pos? online) "on" "off") "\">" online " online</span>"
          "<span class=\"pill off\">" (count events) " history events</span>"
          "<span class=\"pill off\">refreshes every 10s</span></div>"
-         "<div class=\"card scroll\"><table><thead><tr><th class=\"logcell\"></th><th>Node id</th><th>Label</th><th>Country</th><th>Version</th><th>Status</th><th>Uptime</th><th>Active shards</th><th>Active datoms</th><th>Inactive (compressed)</th><th>DHT</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
+         "<div class=\"card scroll\"><table><thead><tr><th class=\"logcell\"></th><th>Node id</th><th>Label</th><th>Country</th><th>Version</th><th>Status</th><th>Uptime</th><th>Active shards</th><th>Active datoms</th><th>Inactive (compressed)</th><th>Storage</th><th>DHT</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
          "<tbody>" rows "</tbody></table></div>"
          (when log-node
            (str "<h2>Log · <code>" (esc log-node) "</code> "
