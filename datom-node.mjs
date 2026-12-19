@@ -34,18 +34,48 @@ function arg(name, def) {
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : def;
 }
 
+// The node id is DERIVED from a persisted ed25519 key: n1_ + base32(sha256(pubkey))[0:10].
+// That makes it a stable, verifiable identity across restarts rather than a
+// random label: the key file (`node.key`) is the truth, and the id is a pure
+// function of it.
+const KEY_FILE = path.join(STATE_DIR, 'node.key');
+
+function loadOrCreateKey() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  try {
+    const raw = fs.readFileSync(KEY_FILE, 'utf8').trim();
+    if (raw) return raw; // 32-byte secret key as base64url
+  } catch {}
+  const sk = crypto.randomBytes(32);
+  const k = sk.toString('base64url');
+  fs.writeFileSync(KEY_FILE, k, { mode: 0o600 });
+  return k;
+}
+
+function nodeIdFromKey(kB64) {
+  const seed = Buffer.from(kB64, 'base64url');
+  // ed25519 private key = 32-byte seed; wrap in PKCS8 DER, derive the public key.
+  const pkcs8 = Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seed.subarray(0, 32)]);
+  const priv = crypto.createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+  const pub = crypto.createPublicKey(priv);
+  const pubRaw = pub.export({ type: 'spki', format: 'der' }).subarray(-32);
+  const h = crypto.createHash('sha256').update(pubRaw).digest();
+  return 'n1_' + base32(h).slice(0, 10).toUpperCase();
+}
+
 function loadOrCreateState(label) {
   fs.mkdirSync(STATE_DIR, { recursive: true });
+  const key = loadOrCreateKey();
+  const id = nodeIdFromKey(key);
   let st = null;
   try { st = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch {}
-  if (!st || !st.node_id) {
-    const id = 'n1_' + base32(crypto.randomBytes(7)).slice(0, 10).toUpperCase();
-    st = { node_id: id, created_at: new Date().toISOString(), label: label || os.hostname() };
-    fs.writeFileSync(STATE_FILE, JSON.stringify(st, null, 2));
-  } else if (label) {
-    st.label = label;
-    fs.writeFileSync(STATE_FILE, JSON.stringify(st, null, 2));
+  let changed = false;
+  if (!st) { st = { node_id: id, created_at: new Date().toISOString(), label: label || os.hostname() }; changed = true; }
+  else {
+    if (st.node_id !== id) { st.node_id = id; changed = true; }           // state drifted -> key wins
+    if (label && st.label !== label) { st.label = label; changed = true; }
   }
+  if (changed) fs.writeFileSync(STATE_FILE, JSON.stringify(st, null, 2));
   return st;
 }
 
