@@ -137,19 +137,25 @@
                      (assoc-in s [:nodes node-id] rec)))))
   (get-in @store [:nodes node-id]))
 
-(defn heartbeat! [store node-id head datoms ip]
+(defn heartbeat! [store node-id head datoms ip active]
   (locking store
     (swap! store (fn [s]
                    (let [t (now)
                          prev (get-in s [:nodes node-id])]
                      (if-not prev
                        s
-                       (let [prev (add-online-seconds prev node-id t)]
+                       (let [prev (add-online-seconds prev node-id t)
+                             active (when (map? active) active)]
                          (assoc-in s [:nodes node-id]
                                    (cond-> (assoc prev :last_seen t)
                                      head (assoc :head (str head))
                                      (number? datoms) (assoc :datoms (long datoms))
-                                     (and ip (not (:country prev))) (assoc :country (geo/country-for-ip ip))))))))))
+                                     (and ip (not (:country prev))) (assoc :country (geo/country-for-ip ip))
+                                     (number? (get active "active_N")) (assoc :active_N (long (get active "active_N")))
+                                     (contains? active "active_shards") (assoc :active_shards (vec (get active "active_shards")))
+                                     (number? (get active "active_datoms")) (assoc :active_datoms (long (get active "active_datoms")))
+                                     (number? (get active "active_bytes")) (assoc :active_bytes (long (get active "active_bytes")))
+                                     (number? (get active "inactive_bytes")) (assoc :inactive_bytes (long (get active "inactive_bytes")))))))))))
   (get-in @store [:nodes node-id]))
 
 (defn get-node [store node-id]
@@ -174,6 +180,58 @@
 ;; routes: (method target body) -> response or nil
 ;; The handler already creates the store atom + dir and passes them in.
 
+;; ---------------------------------------------------------------------------
+;; Active-shard scheduler (replication): the more nodes online, the smaller each
+;; node's active share; when nodes go down the remaining ones take over.
+
+(def ^:private shard-count
+  (delay (let [v (System/getenv "DATOM_SHARDS")] (or (some-> v parse-long) 16))))
+
+(defn- qparams
+  "Parse the query string of a target into a {name value} map (URL-decoded)."
+  [target]
+  (let [qs (second (.split (or target "/") "\\?" 2))]
+    (if (or (nil? qs) (empty? qs))
+      {}
+      (into {}
+            (keep (fn [kv]
+                    (let [[k v] (.split kv "=" 2)]
+                      (when (seq k)
+                        [(java.net.URLDecoder/decode (str k) "UTF-8")
+                         (if v (java.net.URLDecoder/decode (str v) "UTF-8") "")]))))
+            (.split qs "&")))))
+
+(defn- online-ids [store t]
+  (->> (:nodes @store)
+       (filter (fn [[_ n]] (> (+ (or (:last_seen n) 0) online-ttl) t)))
+       (map first)
+       sort))
+
+(defn assign-shards
+  "Round-robin assignment of N shards over the online node ids. Every shard has
+  exactly one holder while nodes <= N; with more nodes, shards still get one
+  holder each and extra nodes stay idle (they will take over on a failure)."
+  [ids N]
+  (let [ids (vec (sort ids))
+        k (count ids)]
+    (if (zero? k)
+      {}
+      (into {}
+            (map (fn [s] [s [(nth ids (mod s k))]]) (range N))))))
+
+(defn active-plan
+  "Desired active shards for `nid` given the current online set."
+  [store nid N t]
+  (let [ids (online-ids store t)
+        holders (assign-shards ids N)
+        mine (->> holders (filter (fn [[_ hs]] (some #(= % nid) hs))) (map key) sort vec)]
+    {:N N
+     :node_id nid
+     :shards mine
+     :holders (into {} (map (fn [[s hs]] [(str s) hs]) holders))
+     :online ids
+     :min_holders 1}))
+
 (defn routes [store dir hub-head method target body ip]
   (let [path (first (.split (or target "/") "\\?"))]
     (cond
@@ -194,11 +252,19 @@
             nid (str/trim (str (or (get b "node_id") "")))]
         (if-not (valid-node-id? nid)
           (json-resp 400 {:ok false :error "invalid node_id"})
-          (let [rec (heartbeat! store nid (get b "head") (get b "datoms") ip)]
+          (let [rec (heartbeat! store nid (get b "head") (get b "datoms") ip b)]
             (persist! dir @store)
             (if rec
               (json-resp 200 {:ok true :node (node-view rec (now))})
               (json-resp 404 {:ok false :error "unknown node — send hello first"})))))
+
+      (and (= method :get) (= path "/api/nodes/active"))
+      (let [q (qparams target)
+            nid (str/trim (str (or (get q "node_id") "")))
+            n (or (some-> (get q "N") parse-long) @shard-count)]
+        (if-not (valid-node-id? nid)
+          (json-resp 400 {:ok false :error "node_id required"})
+          (json-resp 200 (merge {:ok true} (active-plan store nid n (now))))))
 
       (and (= method :get) (= path "/api/nodes"))
       (json-resp 200 {:ok true
@@ -249,12 +315,16 @@
                                 "<td>" (esc (or (:country n) "—")) "</td>"
                                 "<td>" (if (:online n) "<span class=\"pill on\">online</span>" "<span class=\"pill off\">offline</span>") "</td>"
                                 "<td>" (let [u (or (:uptime_pct n) 0.0)] (str (format "%.1f" (double u)) "%")) "</td>"
+                                "<td>" (if-let [a (:active_datoms n)]
+                                         (str (long a) " <span class=\"muted\">(" (count (:active_shards n)) "/" (or (:active_N n) 16) " shards)</span>")
+                                         "—") "</td>"
+                                "<td>" (if-let [ib (:inactive_bytes n)] (str (format "%.1f MB" (/ (double ib) 1e6))) "—") "</td>"
                                 "<td><code>" (esc (if (:head n) (subs (str (:head n)) 0 (min 14 (count (str (:head n))))) "—")) "…</code></td>"
                                 "<td>" (or (:datoms n) "—") "</td>"
                                 "<td>" (ago (:last_seen n) t) "</td>"
                                 "<td>" (ago (:first_seen n) t) "</td>"
                                 "</tr>")))
-               (str "<tr><td colspan=\"9\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
+               (str "<tr><td colspan=\"11\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
     (str "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          "<title>datom.maps — Nodes</title>"
@@ -290,7 +360,7 @@
          "<div class=\"sum\"><span class=\"pill on\">" (count nodes) " node" (if (= 1 (count nodes)) "" "s") " known</span>"
          "<span class=\"pill " (if (pos? online) "on" "off") "\">" online " online</span>"
          "<span class=\"pill off\">refreshes every 10s</span></div>"
-         "<div class=\"card\"><table><thead><tr><th>Node id</th><th>Label</th><th>Country</th><th>Status</th><th>Uptime</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
+         "<div class=\"card\"><table><thead><tr><th>Node id</th><th>Label</th><th>Country</th><th>Status</th><th>Uptime</th><th>Active datoms</th><th>Inactive (compressed)</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
          "<tbody>" rows "</tbody></table></div>"
          "<div class=\"foot\">datom.maps · built on datom.world · <a href=\"/docs\">documentation</a></div>"
          "</div></body></html>")))
