@@ -17,6 +17,9 @@ const HUB = (process.env.HUB || 'https://map.datom.world').replace(/\/+$/, '');
 const STATE_DIR = process.env.DATOM_NODE_DIR || path.join(os.homedir(), '.datom');
 const STATE_FILE = path.join(STATE_DIR, 'node.json');
 const HEARTBEAT_MS = Number(process.env.DATOM_HEARTBEAT_MS || 20000);
+// Optional verified datom copy (output of datom-sync.mjs). When present the
+// node derives a places index and offers it to the hub as a read fallback.
+const COPY_DIR = process.env.DATOM_COPY_DIR || '';
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 function base32(buf) {
@@ -56,6 +59,52 @@ async function post(p, body) {
   return j;
 }
 
+// ---- fallback places index derived from a local datom copy ----------------
+
+function derivePlaces(dir) {
+  const segDir = path.join(dir, 'segments');
+  if (!fs.existsSync(segDir)) return null;
+  const byEnt = new Map();
+  for (const f of fs.readdirSync(segDir)) {
+    if (!f.endsWith('.json')) continue;
+    let j; try { j = JSON.parse(fs.readFileSync(path.join(segDir, f), 'utf8')); } catch { continue; }
+    for (const d of (j.datoms || [])) {
+      const [e, a, v] = d;
+      if (!String(e).startsWith('place:')) continue;
+      let o = byEnt.get(e); if (!o) { o = {}; byEnt.set(e, o); }
+      o[a] = v;
+    }
+  }
+  const places = [];
+  for (const [id, o] of byEnt) {
+    const lat = Number(o.lat), lon = Number(o.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    places.push({ id, name: o.name || '', category: o.category || '', address: o.address || '', lat, lon });
+  }
+  let head = '';
+  try { head = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).head || ''; } catch {}
+  return { head, places };
+}
+
+async function offerFallback() {
+  if (!COPY_DIR) return false;
+  let idx;
+  try { idx = derivePlaces(COPY_DIR); } catch (e) { console.log('derive places failed:', e.message); return false; }
+  if (!idx || !idx.places.length) { console.log('no places in copy at', COPY_DIR); return false; }
+  // Send the index in parts so each POST stays below the hub's body cap.
+  const CHUNK = Number(process.env.DATOM_OFFER_CHUNK || 3000);
+  const total = Math.ceil(idx.places.length / CHUNK);
+  try {
+    let last;
+    for (let part = 0; part < total; part++) {
+      const places = idx.places.slice(part * CHUNK, (part + 1) * CHUNK);
+      last = await post('/api/nodes/offer', { node_id: st.node_id, head: idx.head, part, total, places });
+    }
+    console.log(`offered ${idx.places.length} places in ${total} part(s) to hub (node ${st.node_id})`, last && last.done ? 'done' : '');
+    return true;
+  } catch (e) { console.log('offer failed:', e.message); return false; }
+}
+
 const st = loadOrCreateState(arg('label'));
 console.log(`datom-node ${st.node_id} (label=${st.label}) -> hub ${HUB}`);
 
@@ -83,4 +132,5 @@ async function beat(first) {
 }
 
 await beat(true);
+if (COPY_DIR) await offerFallback();
 setInterval(() => beat(false), HEARTBEAT_MS);
