@@ -10,6 +10,8 @@
     GET /api/version/script     -> the raw script (text/plain, no-cache)
     GET /api/version/bundle     -> {ok, version, files: [{path, sha256, size, url}]}
     GET /api/version/file/<path>-> one bundle file (binary-safe, no-cache)
+    GET /api/version/changelog  -> CHANGELOG.md (text/markdown, no-cache)
+    GET /api/version/changelog/<version> -> one version's section (text/markdown)
 
   A node's update is the script plus the bundle files (dht.mjs, replica.mjs,
   vendor/…). Older nodes only fetch `script_url`; the new script is written so
@@ -36,7 +38,7 @@
 (def ^:private bundle-files
   "Files the node needs besides the main script, in stable order. `vendor/…`
   is the dao.jing bridge + its dependency."
-  ["dht.mjs" "onboarding.mjs" "replica.mjs" "datom-sync.mjs" "vendor/jing.js"])
+  ["dht.mjs" "onboarding.mjs" "replica.mjs" "datom-sync.mjs" "CHANGELOG.md" "vendor/jing.js"])
 
 (defn- bundle-dir
   "All files under the node dir to publish: the fixed list plus every file
@@ -54,6 +56,25 @@
 (defn- read-script []
   (let [f (script-path)]
     (when (.exists f) (slurp f :encoding "UTF-8"))))
+
+(defn- changelog-path [] (io/file @node-dir "CHANGELOG.md"))
+
+(defn- read-changelog []
+  (let [f (changelog-path)]
+    (when (.exists f) (slurp f :encoding "UTF-8"))))
+
+(defn- changelog-section
+  "The `## [<version>]` section of a Keep-a-Changelog markdown: the header line
+  through the next `## ` header (exclusive). nil when the version is absent."
+  [md version]
+  (when (seq md)
+    (let [lines (vec (str/split-lines md))
+          re (re-pattern (str "^##\\s+\\[?v?" (java.util.regex.Pattern/quote version) "\\]?\\b"))
+          idx (first (keep-indexed (fn [i l] (when (re-find re l) i)) lines))]
+      (when (some? idx)
+        (let [end (or (first (keep-indexed (fn [i l] (when (and (> i idx) (str/starts-with? l "## ")) i)) lines))
+                      (count lines))]
+          (str/join "\n" (subvec lines idx end)))))))
 
 (defn- read-bytes ^bytes [^File f]
   (Files/readAllBytes (.toPath f)))
@@ -104,7 +125,8 @@
          :sha256 (sha256-hex (.getBytes ^String src "UTF-8"))
          :size (count (.getBytes ^String src "UTF-8"))
          :script_url "/api/version/script"
-         :bundle_url "/api/version/bundle"}
+         :bundle_url "/api/version/bundle"
+         :changelog_url "/api/version/changelog"}
         {:ok false :error "could not parse VERSION from script"}))
     {:ok false :error "no node script on the hub"}))
 
@@ -149,4 +171,24 @@
            :body (read-bytes f)}
           (json-resp 404 {:ok false :error "not found"})))
 
-      :else nil)))
+      (and (= method :get) (= path "/api/version/changelog"))
+          (if-let [md (read-changelog)]
+            {:status 200
+             :headers {"Content-Type" "text/markdown; charset=utf-8"
+                       "Cache-Control" "no-store"}
+             :body md}
+            (json-resp 404 {:ok false :error "no changelog on the hub"}))
+
+          (and (= method :get) (str/starts-with? path "/api/version/changelog/"))
+          (let [want (-> (subs path (count "/api/version/changelog/"))
+                         (java.net.URLDecoder/decode "UTF-8")
+                         (str/replace #"^v" ""))]
+            (if-let [sec (and (re-find #"^[0-9][0-9A-Za-z.+-]*$" want)
+                              (changelog-section (read-changelog) want))]
+              {:status 200
+               :headers {"Content-Type" "text/markdown; charset=utf-8"
+                         "Cache-Control" "no-store"}
+               :body sec}
+              (json-resp 404 {:ok false :error "no changelog entry for that version"})))
+
+          :else nil)))
