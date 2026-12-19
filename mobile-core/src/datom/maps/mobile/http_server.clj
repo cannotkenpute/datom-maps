@@ -120,8 +120,16 @@
 (defn- hub-head []
   (or (System/getenv "DATOM_HUB_HEAD") ""))
 
-(defn- nodes-route [method target body]
-  (nodes/routes @nodes-store @account-storage-dir (hub-head) method target body))
+(defn- client-ip [headers]
+  ;; nginx sets X-Real-IP / X-Forwarded-For; take the left-most origin address.
+  (let [xff (some (fn [[k v]] (when (= (clojure.string/lower-case (str k)) "x-forwarded-for") (str v))) headers)
+        real (some (fn [[k v]] (when (= (clojure.string/lower-case (str k)) "x-real-ip") (str v))) headers)
+        pick (fn [s] (when (seq (clojure.string/trim (str s)))
+                       (clojure.string/trim (first (clojure.string/split (str s) #",")))))]
+    (or (pick xff) (pick real))))
+
+(defn- nodes-route [method target body headers]
+  (nodes/routes @nodes-store @account-storage-dir (hub-head) method target body (client-ip headers)))
 
 ;; Node-provided fallback places index (used when the primary datom source is
 ;; down). Outbound-only nodes POST their derived places to /api/nodes/offer.
@@ -271,7 +279,7 @@
                                  {:ok true :fallback nil :note "no node has offered a places index yet"}))}
 
       (clojure.string/starts-with? path "/api/nodes")
-      (or (nodes-route method target body)
+      (or (nodes-route method target body headers)
           {:status 404
            :headers {"Content-Type" "application/json; charset=utf-8"}
            :body "{\"ok\":false,\"error\":\"unknown nodes route\"}"})

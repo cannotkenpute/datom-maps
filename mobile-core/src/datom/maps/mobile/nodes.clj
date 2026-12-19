@@ -20,6 +20,7 @@
   this endpoint. Persistence mirrors the accounts store (atomic EDN file)."
   (:require [clojure.string :as str]
             [clojure.edn :as edn]
+            [datom.maps.mobile.geo :as geo]
             [clojure.java.io :as io]
             [clojure.data.json :as json]))
 
@@ -62,9 +63,25 @@
         live (into {} (filter keep (:nodes store)))]
     (assoc store :nodes live)))
 
+(defn- uptime-pct
+  "Percent of the time since first_seen that the node has been seen online.
+  Uses the accumulated online seconds (updated on each heartbeat) plus the
+  current live window while online."
+  [n t online]
+  (let [first-seen (long (or (:first_seen n) 0))
+        online-s (long (or (:online_seconds n) 0))
+        cur (if online (min online-ttl (max 0 (- (long t) (long (or (:last_seen n) 0))))) 0)
+        elapsed (- (long t) first-seen)]
+    (when (pos? elapsed)
+      (min 100.0 (-> (* 100.0 (/ (double (+ online-s cur)) (double elapsed)))
+                     (* 10.0) Math/round (/ 10.0))))))
+
 (defn- node-view [n t]
   (when n
-    (assoc n :online (> (+ (or (:last_seen n) 0) online-ttl) t))))
+    (let [online (> (+ (or (:last_seen n) 0) online-ttl) t)]
+      (-> n
+          (assoc :online online)
+          (assoc :uptime_pct (or (uptime-pct n t online) 0.0))))))
 
 (defn list-nodes
   "All nodes, online first, then most-recently-seen."
@@ -80,16 +97,38 @@
   (let [t (now)]
     (count (filter #(> (+ (or (:last_seen %) 0) online-ttl) t) (vals (:nodes store))))))
 
+(defn- add-online-seconds
+  "Attribute the gap since last_seen (capped at the online TTL) to online_seconds."
+  [prev nid t]
+  (update prev :online_seconds
+          (fn [v]
+            (let [last (long (or (:last_seen prev) 0))]
+              (+ (long (or v 0)) (max 0 (min online-ttl (- t last))))))))
+
+(defn- country-of
+  "Resolve the client IP to an ISO country code. The IP itself is never stored."
+  [prev ip]
+  (or (:country prev)
+      (when ip (geo/country-for-ip ip))))
+
+(defn- clean-country [c]
+  (let [s (some-> c str str/trim str/upper-case)]
+    (when (and s (re-matches #"[A-Z]{2}" s) (not= s "ZZ")) s)))
+
 (defn hello!
-  "Register or refresh a node. Creates the record on first sight."
-  [store node-id label version caps]
+  "Register or refresh a node. Creates the record on first sight.
+  `country` is a 2-letter code the node reports about itself (it never sends
+  its IP); a server-side IP lookup wins when it is available."
+  [store node-id label version caps ip country]
   (locking store
     (swap! store (fn [s]
                    (let [s (prune s)
                          t (now)
                          prev (get-in s [:nodes node-id])
+                         prev (if prev (add-online-seconds prev node-id t) prev)
                          rec (merge prev
                                     {:node_id node-id
+                                     :country (or (country-of prev ip) (clean-country country))
                                      :label (let [s (str label)] (when (seq s) (subs s 0 (min 80 (count s)))))
                                      :version (let [s (str version)] (when (seq s) (subs s 0 (min 40 (count s)))))
                                      :capabilities (vec (take 20 (map str (or caps []))))
@@ -98,17 +137,19 @@
                      (assoc-in s [:nodes node-id] rec)))))
   (get-in @store [:nodes node-id]))
 
-(defn heartbeat! [store node-id head datoms]
+(defn heartbeat! [store node-id head datoms ip]
   (locking store
     (swap! store (fn [s]
                    (let [t (now)
                          prev (get-in s [:nodes node-id])]
                      (if-not prev
                        s
-                       (assoc-in s [:nodes node-id]
-                                 (cond-> (assoc prev :last_seen t)
-                                   head (assoc :head (str head))
-                                   (number? datoms) (assoc :datoms (long datoms)))))))))
+                       (let [prev (add-online-seconds prev node-id t)]
+                         (assoc-in s [:nodes node-id]
+                                   (cond-> (assoc prev :last_seen t)
+                                     head (assoc :head (str head))
+                                     (number? datoms) (assoc :datoms (long datoms))
+                                     (and ip (not (:country prev))) (assoc :country (geo/country-for-ip ip))))))))))
   (get-in @store [:nodes node-id]))
 
 (defn get-node [store node-id]
@@ -133,7 +174,7 @@
 ;; routes: (method target body) -> response or nil
 ;; The handler already creates the store atom + dir and passes them in.
 
-(defn routes [store dir hub-head method target body]
+(defn routes [store dir hub-head method target body ip]
   (let [path (first (.split (or target "/") "\\?"))]
     (cond
       (and (= method :post) (= path "/api/nodes/hello"))
@@ -141,7 +182,7 @@
             nid (str/trim (str (or (get b "node_id") "")))]
         (if-not (valid-node-id? nid)
           (json-resp 400 {:ok false :error "node_id must look like n1_XXXXXXXXXX (10 base32 chars)"})
-          (let [rec (hello! store nid (get b "label") (get b "version") (get b "capabilities"))]
+          (let [rec (hello! store nid (get b "label") (get b "version") (get b "capabilities") ip (get b "country"))]
             (persist! dir @store)
             (json-resp 200 {:ok true
                             :node (node-view rec (now))
@@ -153,7 +194,7 @@
             nid (str/trim (str (or (get b "node_id") "")))]
         (if-not (valid-node-id? nid)
           (json-resp 400 {:ok false :error "invalid node_id"})
-          (let [rec (heartbeat! store nid (get b "head") (get b "datoms"))]
+          (let [rec (heartbeat! store nid (get b "head") (get b "datoms") ip)]
             (persist! dir @store)
             (if rec
               (json-resp 200 {:ok true :node (node-view rec (now))})
@@ -205,13 +246,15 @@
                                 "<td><span class=\"dot " (if (:online n) "on" "off") "\"></span><code>"
                                 (esc (:node_id n)) "</code></td>"
                                 "<td>" (esc (or (:label n) "—")) "</td>"
+                                "<td>" (esc (or (:country n) "—")) "</td>"
                                 "<td>" (if (:online n) "<span class=\"pill on\">online</span>" "<span class=\"pill off\">offline</span>") "</td>"
+                                "<td>" (let [u (or (:uptime_pct n) 0.0)] (str (format "%.1f" (double u)) "%")) "</td>"
                                 "<td><code>" (esc (if (:head n) (subs (str (:head n)) 0 (min 14 (count (str (:head n))))) "—")) "…</code></td>"
                                 "<td>" (or (:datoms n) "—") "</td>"
                                 "<td>" (ago (:last_seen n) t) "</td>"
                                 "<td>" (ago (:first_seen n) t) "</td>"
                                 "</tr>")))
-               (str "<tr><td colspan=\"7\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
+               (str "<tr><td colspan=\"9\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
     (str "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          "<title>datom.maps — Nodes</title>"
@@ -247,7 +290,7 @@
          "<div class=\"sum\"><span class=\"pill on\">" (count nodes) " node" (if (= 1 (count nodes)) "" "s") " known</span>"
          "<span class=\"pill " (if (pos? online) "on" "off") "\">" online " online</span>"
          "<span class=\"pill off\">refreshes every 10s</span></div>"
-         "<div class=\"card\"><table><thead><tr><th>Node id</th><th>Label</th><th>Status</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
+         "<div class=\"card\"><table><thead><tr><th>Node id</th><th>Label</th><th>Country</th><th>Status</th><th>Uptime</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
          "<tbody>" rows "</tbody></table></div>"
          "<div class=\"foot\">datom.maps · built on datom.world · <a href=\"/docs\">documentation</a></div>"
          "</div></body></html>")))
