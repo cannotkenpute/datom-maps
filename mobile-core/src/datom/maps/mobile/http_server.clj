@@ -4,6 +4,7 @@
   (:require [clojure.string]
             [clojure.data.json :as json]
             [clojure.java.shell :as sh]
+            [datom.maps.mobile.docs :as docs]
             [datom.maps.mobile.ffi :as ffi]))
 
 (def app-html
@@ -127,6 +128,11 @@
       {:status 200
        :headers {"Content-Type" "text/html; charset=utf-8"}
        :body app-html}
+
+      (and (= method :get) (= path "/docs"))
+      {:status 200
+       :headers {"Content-Type" "text/html; charset=utf-8"}
+       :body (docs/docs-page)}
 
       (and (= method :get) (= path "/curated"))
       {:status 200
