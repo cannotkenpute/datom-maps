@@ -108,7 +108,8 @@
                        (assoc-in s [:nodes node-id]
                                  (cond-> (assoc prev :last_seen t)
                                    head (assoc :head (str head))
-                                   (number? datoms) (assoc :datoms (long datoms))))))))))
+                                   (number? datoms) (assoc :datoms (long datoms)))))))))
+  (get-in @store [:nodes node-id]))
 
 (defn get-node [store node-id]
   (node-view (get-in @store [:nodes node-id]) (now)))
