@@ -230,11 +230,20 @@
                  "Cache-Control" "no-store"}
        :body (account-ui/account-page)}
 
-      (and (= method :get) (= path "/nodes"))
-      {:status 200
-       :headers {"Content-Type" "text/html; charset=utf-8"
-                 "Cache-Control" "no-store"}
-       :body (nodes/nodes-page @@nodes-store)}
+      (and (= method :get) (or (= path "/nodes") (= path "/nodes/cached")))
+      (let [cached? (= path "/nodes/cached")
+            html (if cached?
+                   (or (nodes/read-cached-page) (nodes/nodes-page @@nodes-store))
+                   (let [h (try (nodes/nodes-page @@nodes-store)
+                                (catch Throwable e
+                                  (or (nodes/read-cached-page)
+                                      (str "<h1>nodes unavailable</h1><p>" (.getMessage e) "</p>"))))]
+                     (try (nodes/write-cached-page! h) (catch Exception _ nil))
+                     h))]
+        {:status 200
+         :headers {"Content-Type" "text/html; charset=utf-8"
+                   "Cache-Control" (if cached? "public, max-age=30" "no-store")}
+         :body html})
 
       (and (= method :get) (= path "/curated"))
       {:status 200

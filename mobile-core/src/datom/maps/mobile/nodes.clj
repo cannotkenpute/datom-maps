@@ -299,6 +299,37 @@
       (< d 86400) (str (quot d 3600) "h ago")
       :else (str (quot d 86400) "d ago"))))
 
+;; ---------------------------------------------------------------------------
+;; Cached /nodes snapshot: written on every successful render; served as a
+;; fallback when rendering fails or the hub is briefly unavailable (nginx
+;; error_page → /nodes/cached), so the page never shows a 502.
+
+(def ^:private cache-dir
+  (delay (or (System/getenv "DATOM_STORAGE_DIR") "/tmp/datom-mobile-dao-stream")))
+
+(defn- cache-file [] (io/file @cache-dir "nodes-cache.html"))
+
+(defn write-cached-page!
+  "Persist the rendered /nodes HTML atomically (tmp + rename)."
+  [html]
+  (when (seq html)
+    (let [f (cache-file)
+          tmp (io/file @cache-dir "nodes-cache.html.tmp")]
+      (io/make-parents f)
+      (spit tmp html :encoding "UTF-8")
+      (java.nio.file.Files/move (.toPath tmp) (.toPath f)
+                                (into-array java.nio.file.CopyOption
+                                            [java.nio.file.StandardCopyOption/REPLACE_EXISTING
+                                             java.nio.file.StandardCopyOption/ATOMIC_MOVE]))
+      true)))
+
+(defn read-cached-page
+  "The last rendered /nodes HTML, or nil if none yet."
+  []
+  (let [f (cache-file)]
+    (when (and (.exists f) (.isFile f))
+      (try (slurp f :encoding "UTF-8") (catch Exception _ nil)))))
+
 (defn nodes-page
   "Render the `/nodes` list from the current store."
   [store]
@@ -313,6 +344,7 @@
                                 (esc (:node_id n)) "</code></td>"
                                 "<td>" (esc (or (:label n) "—")) "</td>"
                                 "<td>" (esc (or (:country n) "—")) "</td>"
+                                "<td><code>" (esc (or (:version n) "—")) "</code></td>"
                                 "<td>" (if (:online n) "<span class=\"pill on\">online</span>" "<span class=\"pill off\">offline</span>") "</td>"
                                 "<td>" (let [u (or (:uptime_pct n) 0.0)] (str (format "%.1f" (double u)) "%")) "</td>"
                                 "<td>" (if-let [a (:active_datoms n)]
@@ -324,7 +356,7 @@
                                 "<td>" (ago (:last_seen n) t) "</td>"
                                 "<td>" (ago (:first_seen n) t) "</td>"
                                 "</tr>")))
-               (str "<tr><td colspan=\"11\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
+               (str "<tr><td colspan=\"12\" class=\"empty\">No nodes yet. Boot a node and it will register here.</td></tr>"))]
     (str "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
          "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
          "<title>datom.maps — Nodes</title>"
@@ -360,7 +392,7 @@
          "<div class=\"sum\"><span class=\"pill on\">" (count nodes) " node" (if (= 1 (count nodes)) "" "s") " known</span>"
          "<span class=\"pill " (if (pos? online) "on" "off") "\">" online " online</span>"
          "<span class=\"pill off\">refreshes every 10s</span></div>"
-         "<div class=\"card\"><table><thead><tr><th>Node id</th><th>Label</th><th>Country</th><th>Status</th><th>Uptime</th><th>Active datoms</th><th>Inactive (compressed)</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
+         "<div class=\"card\"><table><thead><tr><th>Node id</th><th>Label</th><th>Country</th><th>Version</th><th>Status</th><th>Uptime</th><th>Active datoms</th><th>Inactive (compressed)</th><th>Head</th><th>Datoms</th><th>Last seen</th><th>Joined</th></tr></thead>"
          "<tbody>" rows "</tbody></table></div>"
          "<div class=\"foot\">datom.maps · built on datom.world · <a href=\"/docs\">documentation</a></div>"
          "</div></body></html>")))
