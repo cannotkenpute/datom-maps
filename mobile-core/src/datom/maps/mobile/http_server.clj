@@ -7,6 +7,7 @@
             [datom.maps.mobile.accounts :as accounts]
             [datom.maps.mobile.account-ui :as account-ui]
             [datom.maps.mobile.docs :as docs]
+            [datom.maps.mobile.nodes :as nodes]
             [datom.maps.mobile.ffi :as ffi]))
 
 (def app-html
@@ -110,6 +111,16 @@
 (defn- account-route [method target body headers]
   (accounts/routes @account-store @account-storage-dir method target body headers))
 
+;; Hub-side node registry (outbound-only nodes register via /api/nodes/hello).
+(def ^:private nodes-store
+  (delay (atom (nodes/load-store @account-storage-dir))))
+
+(defn- hub-head []
+  (or (System/getenv "DATOM_HUB_HEAD") ""))
+
+(defn- nodes-route [method target body]
+  (nodes/routes @nodes-store @account-storage-dir (hub-head) method target body))
+
 (defn handler [{:keys [method target body headers]}]
   (let [path (first (.split (or target "/") "\\?"))]
     (cond
@@ -154,6 +165,12 @@
                  "Cache-Control" "no-store"}
        :body (account-ui/account-page)}
 
+      (and (= method :get) (= path "/nodes"))
+      {:status 200
+       :headers {"Content-Type" "text/html; charset=utf-8"
+                 "Cache-Control" "no-store"}
+       :body (nodes/nodes-page @@nodes-store)}
+
       (and (= method :get) (= path "/curated"))
       {:status 200
        :headers {"Content-Type" "text/html; charset=utf-8"}
@@ -180,6 +197,12 @@
           {:status 404
            :headers {"Content-Type" "application/json; charset=utf-8"}
            :body "{\"ok\":false,\"error\":\"unknown account route\"}"})
+
+      (clojure.string/starts-with? path "/api/nodes")
+      (or (nodes-route method target body)
+          {:status 404
+           :headers {"Content-Type" "application/json; charset=utf-8"}
+           :body "{\"ok\":false,\"error\":\"unknown nodes route\"}"})
 
       :else
       {:status 404
