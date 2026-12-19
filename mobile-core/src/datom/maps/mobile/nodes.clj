@@ -388,7 +388,10 @@
                                        (and (string? (get active "dht_node_id")) (not (str/blank? (str (get active "dht_node_id"))))) (assoc :dht_node_id (str (get active "dht_node_id")))
                                        (number? (get active "dht_announced")) (assoc :dht_announced (long (get active "dht_announced")))
                                        (number? (get active "dht_peers")) (assoc :dht_peers (long (get active "dht_peers")))
-                                       (contains? active "dht_refusal") (assoc :dht_refusal (get active "dht_refusal")))))))))
+                                       (contains? active "dht_refusal") (assoc :dht_refusal (get active "dht_refusal"))
+                                       ;; the node's own DHT address + its peer list (host:port)
+                                       (and (string? (get active "dht_addr")) (not (str/blank? (str (get active "dht_addr"))))) (assoc :dht_addr (let [s (str/trim (str (get active "dht_addr")))] (subs s 0 (min 80 (count s)))))
+                                       (sequential? (get active "dht_peers_list")) (assoc :dht_peers_list (vec (take 32 (map str (get active "dht_peers_list"))))))))))))
     (let [rec (get-in @store [:nodes node-id])]
       (when (and dir (some? prev0) rec)
         (let [changed (cond-> {}
