@@ -175,6 +175,7 @@ td code,th code{white-space:nowrap}
 <tr><td><span class=\"route-verb get\">GET</span> <code>/</code></td><td>Desktop web application (Leaflet map, rail, detail panel, Pera account)</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/curated</code></td><td>Same app in Curated / Staff-picks mode with per-city OG/Twitter metadata</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/docs</code></td><td>This documentation page</td></tr>
+<tr><td><span class=\"route-verb get\">GET</span> <code>/account</code></td><td>Account &amp; API-key management page (sign in, key create/list/revoke, delete)</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/api/cities</code></td><td><code>datom.world/d5</code> cities catalog (<code>X-Datom-Protocol: datom.world/d5</code>)</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/api/places</code></td><td>Full place catalog JSON</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/view-model</code></td><td>Current canonical view-model JSON</td></tr>
@@ -208,6 +209,7 @@ POST /api/account/verify   { address, nonce, signature }   (signature = base64ur
 <tr><td><span class=\"route-verb post\">POST</span> <code>/api/account/delete</code></td><td>cookie</td><td>Delete the account <code>{confirm:\"delete\"}</code> — wipes keys + sessions</td></tr>
 </tbody>
 </table>
+<div class=\"callout ok\"><span class=\"t\">Management page</span>Use the browser UI at <a href=\"/account\"><code>/account</code></a> to sign in with your Algorand address, create/list/revoke API keys and delete your account.</div>
 <p class=\"muted\">API keys are random <code>dm_…</code> secrets; only their SHA-256 is stored, so a leaked store does not leak usable keys. Revocation is a timestamp — the key stops validating immediately. Account storage is <code>accounts.edn</code> in the node's storage dir, written atomically.</p>
 </section>
 
@@ -261,5 +263,5 @@ clojure -M:dao-stream -m datom.maps.mobile.http-dao 8788</code></pre>
 <p>Released into the public domain under <b>The Unlicense</b> (<code>SPDX: Unlicense</code>). The vendored <code>mobile-core/vendor/dao-stream/</code> files retain their upstream datom.world license (GPL-2.0 with license exception). Third-party map datasets (OpenStreetMap under ODbL, Overture Maps) retain their respective licenses.</p>
 </section>
 
-<footer class=\"footer\">© datom.maps · built on datom.world · <a href=\"/\">open the map</a> · <a href=\"/curated\">curated</a></footer>
+<footer class=\"footer\">© datom.maps · built on datom.world · <a href=\"/\">open the map</a> · <a href=\"/curated\">curated</a> · <a href=\"/account\">account &amp; API keys</a></footer>
 </div></body></html>"))

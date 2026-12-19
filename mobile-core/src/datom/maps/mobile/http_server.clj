@@ -5,6 +5,7 @@
             [clojure.data.json :as json]
             [clojure.java.shell :as sh]
             [datom.maps.mobile.accounts :as accounts]
+            [datom.maps.mobile.account-ui :as account-ui]
             [datom.maps.mobile.docs :as docs]
             [datom.maps.mobile.ffi :as ffi]))
 
@@ -146,6 +147,12 @@
       {:status 200
        :headers {"Content-Type" "text/html; charset=utf-8"}
        :body (docs/docs-page)}
+
+      (and (= method :get) (= path "/account"))
+      {:status 200
+       :headers {"Content-Type" "text/html; charset=utf-8"
+                 "Cache-Control" "no-store"}
+       :body (account-ui/account-page)}
 
       (and (= method :get) (= path "/curated"))
       {:status 200
