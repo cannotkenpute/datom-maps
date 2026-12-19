@@ -96,6 +96,7 @@ td code,th code{white-space:nowrap}
   <a href=\"#data-model\">d5 data model</a>
   <a href=\"#requests\">Request flow</a>
   <a href=\"#api\">HTTP API</a>
+  <a href=\"#accounts\">Accounts &amp; keys</a>
   <a href=\"#wallet\">Wallet &amp; token</a>
   <a href=\"#deploy\">Deploying</a>
   <a href=\"#operate\">Operating</a>
@@ -180,10 +181,34 @@ td code,th code{white-space:nowrap}
 <tr><td><span class=\"route-verb post\">POST</span> <code>/dispatch</code></td><td>Apply a UI event (plain JSON body) → updated view-model</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/api/datoms/query</code></td><td>Proxied to the global datom.world node</td></tr>
 <tr><td><span class=\"route-verb get\">GET</span>/<span class=\"route-verb post\">POST</span> <code>/api/contribute/*</code></td><td>Contribution radius ingest + status, proxied to the global node</td></tr>
+<tr><td><span class=\"route-verb get\">GET</span>/<span class=\"route-verb post\">POST</span> <code>/api/account/*</code></td><td>Pera/Algorand login, API keys, account deletion — see <a href=\"#accounts\">Accounts &amp; keys</a></td></tr>
 <tr><td><span class=\"route-verb get\">GET</span> <code>/health</code></td><td><code>ok</code></td></tr>
 </tbody>
 </table>
 <p class=\"muted\">Both <code>/dispatch</code> and <code>/view-model</code> speak the same JSON view-model the native apps consume over FFI — the web shell is just one more client of the shared core.</p>
+</section>
+
+<section id=\"accounts\">
+<h2>Accounts &amp; API keys<a class=\"anchor\" href=\"#accounts\">#</a></h2>
+<p>API accounts are self-custodied: an account is your <b>Algorand address</b> (58 base32 chars). Login is a challenge/response — request a nonce, sign it with your wallet key (Ed25519), and the server verifies the signature against the address. No passwords, no email, no external service. On login the node issues a random session cookie and you can mint API keys.</p>
+<h3>Login</h3>
+<pre><code>GET  /api/account/nonce?address=&lt;address&gt;
+     -&gt; { ok, nonce, message, expires_in: 300 }
+POST /api/account/verify   { address, nonce, signature }   (signature = base64url Ed25519 over `message`)
+     -&gt; { ok, address, account, token } + Set-Cookie: dm_session=...</code></pre>
+<h3>Account</h3>
+<table>
+<thead><tr><th>Route</th><th>Auth</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><span class=\"route-verb get\">GET</span> <code>/api/account/me</code></td><td>cookie</td><td>Account + key metadata</td></tr>
+<tr><td><span class=\"route-verb post\">POST</span> <code>/api/account/keys</code></td><td>cookie</td><td>Mint a key <code>{name}</code> → secret shown <b>once</b> (<code>dm_…</code>)</td></tr>
+<tr><td><span class=\"route-verb get\">GET</span> <code>/api/account/keys</code></td><td>cookie</td><td>List keys (metadata only — no secrets)</td></tr>
+<tr><td><span class=\"route-verb post\">POST</span> <code>/api/account/keys/&lt;id&gt;/revoke</code></td><td>cookie</td><td>Revoke a key immediately</td></tr>
+<tr><td><span class=\"route-verb get\">GET</span> <code>/api/account/whoami</code></td><td>API key</td><td>Authenticate with <code>X-API-Key: dm_…</code> → account + key</td></tr>
+<tr><td><span class=\"route-verb post\">POST</span> <code>/api/account/delete</code></td><td>cookie</td><td>Delete the account <code>{confirm:\"delete\"}</code> — wipes keys + sessions</td></tr>
+</tbody>
+</table>
+<p class=\"muted\">API keys are random <code>dm_…</code> secrets; only their SHA-256 is stored, so a leaked store does not leak usable keys. Revocation is a timestamp — the key stops validating immediately. Account storage is <code>accounts.edn</code> in the node's storage dir, written atomically.</p>
 </section>
 
 <section id=\"wallet\">

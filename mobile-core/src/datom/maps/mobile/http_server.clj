@@ -4,6 +4,7 @@
   (:require [clojure.string]
             [clojure.data.json :as json]
             [clojure.java.shell :as sh]
+            [datom.maps.mobile.accounts :as accounts]
             [datom.maps.mobile.docs :as docs]
             [datom.maps.mobile.ffi :as ffi]))
 
@@ -96,6 +97,18 @@
 (defn- host-header [headers]
   (or (get headers "host") "127.0.0.1:8788"))
 
+(def ^:private account-storage-dir
+  (delay (or (System/getenv "DATOM_STORAGE_DIR") "/tmp/datom-mobile-dao-stream")))
+
+;; The API-account store (login sessions, API keys) shares the node's storage
+;; dir with the wallet/contributions state. It is loaded once and kept in an
+;; atom; every mutation is persisted by accounts/routes.
+(def ^:private account-store
+  (delay (atom (accounts/load-store @account-storage-dir))))
+
+(defn- account-route [method target body headers]
+  (accounts/routes @account-store @account-storage-dir method target body headers))
+
 (defn handler [{:keys [method target body headers]}]
   (let [path (first (.split (or target "/") "\\?"))]
     (cond
@@ -154,6 +167,12 @@
         {:status (if (zero? rc) 200 400)
          :headers {"Content-Type" "application/json; charset=utf-8"}
          :body (or (ffi/snapshot-json) "{}")})
+
+      (clojure.string/starts-with? path "/api/account")
+      (or (account-route method target body headers)
+          {:status 404
+           :headers {"Content-Type" "application/json; charset=utf-8"}
+           :body "{\"ok\":false,\"error\":\"unknown account route\"}"})
 
       :else
       {:status 404
