@@ -9,6 +9,7 @@
             [datom.maps.mobile.docs :as docs]
             [datom.maps.mobile.fallback :as fallback]
             [datom.maps.mobile.nodes :as nodes]
+            [datom.maps.mobile.version :as version]
             [datom.maps.mobile.ffi :as ffi]))
 
 (def app-html
@@ -256,6 +257,12 @@
 
       (and (= method :post) (= path "/api/nodes/offer"))
       (offer-route method target body)
+
+      (clojure.string/starts-with? path "/api/version")
+      (or (version/routes method target)
+          {:status 404
+           :headers {"Content-Type" "application/json; charset=utf-8"}
+           :body "{\"ok\":false,\"error\":\"unknown version route\"}"})
 
       (and (= method :get) (= path "/api/nodes/fallback"))
       {:status 200
