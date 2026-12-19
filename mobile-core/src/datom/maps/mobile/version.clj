@@ -36,7 +36,7 @@
 (def ^:private bundle-files
   "Files the node needs besides the main script, in stable order. `vendor/…`
   is the dao.jing bridge + its dependency."
-  ["dht.mjs" "replica.mjs" "datom-sync.mjs" "vendor/jing.js"])
+  ["dht.mjs" "onboarding.mjs" "replica.mjs" "datom-sync.mjs" "vendor/jing.js"])
 
 (defn- bundle-dir
   "All files under the node dir to publish: the fixed list plus every file
