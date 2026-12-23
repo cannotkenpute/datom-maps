@@ -1,0 +1,66 @@
+name: Build Swift iPhone IPA (unsigned)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [datom-maps-global]
+
+permissions:
+  contents: read
+
+jobs:
+  swift-ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install and run XcodeGen
+        run: |
+          set -euxo pipefail
+          brew list --versions xcodegen || brew install xcodegen
+          cd DatomMapsIOS
+          xcodegen generate
+
+      - name: Build iOS app (unsigned)
+        run: |
+          set -euxo pipefail
+          xcodebuild \
+            -project DatomMapsIOS/DatomMaps.xcodeproj \
+            -scheme DatomMaps \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY= \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package Payload into unsigned IPA
+        run: |
+          set -euxo pipefail
+          app_dir="$PWD/build/Build/Products/Release-iphoneos/DatomMaps.app"
+          test -d "$app_dir"
+          mkdir -p "$PWD/Payload"
+          cp -R "$app_dir" "$PWD/Payload/"
+          test -d DatomMapsIOS/build || mkdir -p DatomMapsIOS/build
+          ditto -c -k --sequesterRsrc --keepParent "$PWD/Payload" "$PWD/DatomMapsIOS/build/DatomMaps-unsigned.ipa"
+
+      # Optional: sign the IPA when the signing secrets are present.
+      # - name: Import signing certificate
+      #   if: ${{ secrets.IOS_CERT_P12 != '' && secrets.IOS_CERT_PASSWORD != '' && secrets.IOS_PROVISION_PROFILE != '' }}
+      #   env:
+      #     IOS_CERT_P12: ${{ secrets.IOS_CERT_P12 }}
+      #     IOS_CERT_PASSWORD: ${{ secrets.IOS_CERT_PASSWORD }}
+      #     IOS_PROVISION_PROFILE: ${{ secrets.IOS_PROVISION_PROFILE }}
+      #   run: |
+      #     set -euxo pipefail
+      #     # ... import the .p12 into a keychain and install the mobileprovision ...
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: datom-maps-swift-unsigned-iphone
+          path: DatomMapsIOS/build/DatomMaps-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
