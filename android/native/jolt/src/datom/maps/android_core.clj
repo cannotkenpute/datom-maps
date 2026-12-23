@@ -139,9 +139,17 @@
              (keep (fn [members]
                      (when (< 1 (count members))
                        (let [members (sort-by #(get % "id") members)
-                             n (count members)]
+                             n (count members)
+                             mean-lon (/ (reduce + (map (fn [p]
+                                                          (let [lon (get p "lon")]
+                                                            (if (and wrap-longitude? (< lon min-lon))
+                                                              (+ lon 360) lon)))
+                                                        members)) n)
+                             mean-lon (cond (>= mean-lon 180) (- mean-lon 360)
+                                            (< mean-lon -180) (+ mean-lon 360)
+                                            :else mean-lon)]
                          {:lat (/ (reduce + (map #(get % "lat") members)) n)
-                          :lon (/ (reduce + (map #(get % "lon") members)) n)
+                          :lon mean-lon
                           :count n
                           :ids (mapv #(get % "id") members)}))))
              (sort-by (comp first :ids))

@@ -236,7 +236,12 @@
                         {"id" "west-b" "lat" 1.1 "lon" -179.1}]
           clusters (core/cluster-pins wrapped-pins wrapped-bounds)]
       (is (= [["east-a" "east-b"] ["west-a" "west-b"]] (mapv :ids clusters)))
-      (is (every? #(<= 2 (:count %)) clusters)))
+      (is (every? #(<= 2 (:count %)) clusters))
+      (let [dateline (core/cluster-pins [{"id" "east" "lat" 5.0 "lon" 179.9}
+                                         {"id" "west" "lat" 5.2 "lon" -179.9}]
+                                        wrapped-bounds)]
+        (is (= [["east" "west"]] (mapv :ids dateline)))
+        (is (= 180.0 (Math/abs (:lon (first dateline)))))))
     ;; empty pins yield no clusters
     (is (= [] (core/cluster-pins [] [0 0 12 12])))
     ;; a nil bbox sizes cells from the pins' own extent
