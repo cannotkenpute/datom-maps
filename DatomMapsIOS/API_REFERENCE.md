@@ -43,9 +43,9 @@ Pera is an Algorand wallet app. Mobile flow options:
 1. **Pera Connect deep link**: open `perawallet://` (or the Pera Connect web) to request a signature over the login `message`; Pera returns the signed `data` (base64). Implement an `ASWebAuthenticationSession` / URL-scheme callback to receive it.
 2. **Fallback "Enter Address" mode**: if the user has no Pera but holds the key elsewhere, accept manual address entry (still needs a signature — keep it simple: primary path is Pera).
 
-## App architecture (native Swift, SwiftUI + MapKit)
+## App architecture (native Swift, SwiftUI + OpenStreetMap)
 - Min iOS 16.0, Swift 5.9+. Build with `xcodebuild` on `macos-15` runner.
-- Use **MapKit** (`Map`/`MKMapView` via `UIViewRepresentable` or SwiftUI `Map`) for the map; no Leaflet. Render place annotations from the API.
+- Use a pure-Swift OpenStreetMap tile/gesture engine (`OSMMapView.swift` via `UIViewRepresentable`, zero Apple MapKit) supporting Standard OSM, Satellite (Esri), Terrain (OpenTopoMap), Humanitarian (HOT), Cycle, and Dark mode, with OSRM routing and Nominatim search/reverse-geocoding. Keep the Web app's visual language and layout.
 - Networking via `URLSession` `async/await`. Models `Codable`.
 - Keychain for the session token (`Authorization: Bearer`).
 - Location: `CoreLocation`, request When In Use, show a pulsing "you are here" dot; never upload GPS except by explicit contribution.

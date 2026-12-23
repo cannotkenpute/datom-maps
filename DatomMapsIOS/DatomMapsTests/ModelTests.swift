@@ -287,6 +287,38 @@ final class CityDatomTests: XCTestCase {
         XCTAssertEqual(cities.count, 1)
         XCTAssertEqual(cities.first?.name, "Kyoto")
     }
+
+    func testDecodingRealFiveTupleD5CityDatoms() throws {
+        // Real GET /api/cities format: 5-tuples [e, a, v, tx, meta] with numeric coords & array photos.
+        let json = """
+        {
+          "protocol": "datom.world/d5",
+          "version": 1,
+          "entity": "catalog:cities",
+          "count": 4,
+          "head": "sha256-real",
+          "datoms": [
+            ["city:shanghai", "city/name", "Shanghai", 1765785600, {"protocol": "datom.world/d5"}],
+            ["city:shanghai", "city/lat", 31.2304, 1765785600, {"protocol": "datom.world/d5"}],
+            ["city:shanghai", "city/lng", 121.4737, 1765785600, {"protocol": "datom.world/d5"}],
+            ["city:shanghai", "city/photos", ["https://images.example.com/1.jpg", "https://images.example.com/2.jpg"], 1765785600, {"protocol": "datom.world/d5"}]
+          ]
+        }
+        """
+
+        let envelope = try JSONDecoder().decode(CityDatoms.self, from: Data(json.utf8))
+        let cities = CityDatoms.fromDatoms(envelope.datoms, count: envelope.count)
+        let shanghai = try XCTUnwrap(cities.first)
+
+        XCTAssertEqual(shanghai.id, "city:shanghai")
+        XCTAssertEqual(shanghai.name, "Shanghai")
+        XCTAssertEqual(shanghai.lat ?? 0, 31.2304, accuracy: 0.0001)
+        XCTAssertEqual(shanghai.lng ?? 0, 121.4737, accuracy: 0.0001)
+        XCTAssertEqual(shanghai.photos, [
+            "https://images.example.com/1.jpg",
+            "https://images.example.com/2.jpg",
+        ])
+    }
 }
 
 // MARK: - NewPlace encoding

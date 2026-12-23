@@ -1,317 +1,726 @@
 import SwiftUI
+import UIKit
 
-// MARK: - AccountView
+// MARK: - Web-styled Account Modal (matches .acct-modal + /account in http_server.clj & account_ui.clj)
 
-/// Account screen: connect via Pera Wallet (or manual address entry) when
-/// logged out; account balances, API-key management and account deletion when
-/// logged in.
 struct AccountView: View {
+    @EnvironmentObject var appModel: AppModel
     @EnvironmentObject var authStore: AuthStore
     @EnvironmentObject var client: APIClient
+    @Environment(\.dismiss) private var dismiss
 
-    // Logged-in state: account + balances + keys, refreshed from `me`.
+    var savedPlaces: [Place] = []
+    var onSelectPlace: ((Place) -> Void)? = nil
+
     @State private var account: Account?
+    @State private var liveBalances: Balances?
     @State private var keys: [APIKey] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var statusBanner: String?
 
-    // Logged-out state (manual "Enter Address" fallback path).
+    // Sign-in form (Pera Connect OR manual address + nonce + paste-signature)
     @State private var manualAddress: String = ""
+    @State private var pastedSignature: String = ""
     @State private var isConnecting = false
 
-    // Key creation.
+    // Key creation
     @State private var newKeyName: String = ""
-    @State private var showCreateKey = false
     @State private var freshlyCreatedSecret: String?
 
-    // Delete-account confirmation.
+    // Delete confirmation
+    @State private var confirmDeleteChecked = false
     @State private var showDeleteConfirm = false
     @State private var isDeleting = false
 
+    // Secondary sheets
+    @State private var showAttributions = false
+
     var body: some View {
-        Group {
-            if authStore.isLoggedIn {
-                loggedInContent
-            } else {
-                loggedOutContent
+        VStack(spacing: 0) {
+            // Modal top header matching .acct-top
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.muted)
+                        .frame(width: 30, height: 30)
+                        .background(Theme.bg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                HStack(spacing: 6) {
+                    Text("◈")
+                        .font(.system(size: 12, weight: .heavy))
+                        .foregroundColor(.white)
+                        .frame(width: 22, height: 22)
+                        .background(Theme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    Text("datom.maps")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(Theme.ink)
+                }
+
+                Spacer()
+
+                Color.clear.frame(width: 30, height: 30)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Theme.panel)
+
+            Divider().background(Theme.line)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    heroCard
+
+                    if let statusBanner {
+                        Text(statusBanner)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(Theme.ok)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.okSoft)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundColor(Theme.danger)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Theme.dangerSoft)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+
+                    if authStore.isLoggedIn {
+                        apiKeysCard
+                        dangerCard
+                    } else {
+                        signInCard
+                    }
+
+                    preferencesCard
+                    treasuryCard
+
+                    if !savedPlaces.isEmpty {
+                        savedPlacesCard
+                    }
+
+                    menuCard
+
+                    Button {
+                        showAttributions = true
+                    } label: {
+                        Text("Privacy · Terms · © datom.maps · OpenStreetMap")
+                            .font(.system(size: 12))
+                            .foregroundColor(Theme.muted)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(14)
+            }
+            .background(Theme.bg)
         }
-        .navigationTitle("Account")
-        .navigationBarTitleDisplayMode(.large)
         .task(id: authStore.isLoggedIn) {
             await loadIfNeeded()
         }
-        .alert("Something went wrong", isPresented: errorAlertBinding) {
-            Button("OK", role: .cancel) {}
+        .sheet(isPresented: $showAttributions) {
+            AttributionsView()
+        }
+        .confirmationDialog(
+            "Delete your account?",
+            isPresented: $showDeleteConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Account", role: .destructive) {
+                Task { await deleteAccount() }
+            }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text(errorMessage ?? "An unknown error occurred.")
+            Text("This permanently removes your account, its API keys, and active sessions. This cannot be undone.")
         }
     }
 
-    // MARK: Logged out
+    // MARK: Hero Card (matching .acct-hero)
 
-    private var loggedOutContent: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Connect your Algorand wallet", systemImage: "person.badge.key")
-                        .font(.headline)
-                    Text("Sign in is self-custodied — your private key never leaves your wallet. Use Pera Wallet to sign a challenge message.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+    private var heroCard: some View {
+        let connected = authStore.isLoggedIn
+        let addr = account?.address ?? authStore.address
+        let balances = liveBalances ?? account?.balances
+        let atlsText = balances?.atls.map { "\($0) ATLS" } ?? "— ATLS"
+        let algoText: String = {
+            guard let algo = balances?.algo else { return "— ALGO" }
+            let dbl = NSDecimalNumber(decimal: algo).doubleValue
+            return String(format: "%.4f ALGO", dbl)
+        }()
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(connected ? Theme.ok : Theme.accent)
+                        .frame(width: 52, height: 52)
+                    Text(connected ? String((addr ?? "A").prefix(1)) : "U")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.white)
                 }
-                .padding(.vertical, 4)
+                .overlay(
+                    Circle().stroke(connected ? Theme.okSoft : Theme.accentSoft, lineWidth: 3)
+                )
 
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(connected ? (account?.name ?? "Algorand Account") : "Guest Explorer")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(Theme.ink)
+                    Text(connected && addr != nil ? shortAddress(addr!) : "Self-custodied · No passwords")
+                        .font(.system(size: 12, design: connected ? .monospaced : .default))
+                        .foregroundColor(Theme.muted)
+                    Text("\(atlsText) · \(algoText)")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(Theme.accent)
+                }
+
+                Spacer()
+            }
+
+            if connected, let addr {
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await refreshBalances(address: addr) }
+                    } label: {
+                        Text("Refresh ATLS")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(Theme.ink)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Theme.panel)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(Theme.line2, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        UIPasteboard.general.string = addr
+                        statusBanner = "Algorand address copied."
+                    } label: {
+                        Text("Copy Address")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(Theme.ink)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Theme.panel)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(Theme.line2, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Button {
+                        authStore.logout()
+                        resetState()
+                    } label: {
+                        Text("Sign out")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundColor(Theme.danger)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Theme.panel)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(Theme.danger.opacity(0.35), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: Sign In Card (Pera Wallet + Nonce/Signature flow matching Web `/account`)
+
+    private var signInCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Sign in with Algorand")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(Theme.ink)
+
+            Text("Enter your 58-character Algorand address to request a login nonce, then sign with Pera Wallet or paste an Ed25519 signature.")
+                .font(.system(size: 12.5))
+                .foregroundColor(Theme.muted)
+
+            TextField("58-character Algorand address", text: $manualAddress)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .font(.system(size: 12.5, design: .monospaced))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(Theme.cardBg)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Theme.line2, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+            HStack(spacing: 8) {
                 Button {
                     Task { await connectPera() }
                 } label: {
-                    HStack {
-                        Spacer()
+                    HStack(spacing: 6) {
                         if isConnecting {
-                            ProgressView()
-                                .tint(.white)
+                            ProgressView().scaleEffect(0.8)
                         } else {
-                            Image(systemName: "link")
-                            Text("Connect Pera")
-                                .fontWeight(.semibold)
+                            Image(systemName: "wallet.pass.fill")
                         }
-                        Spacer()
+                        Text("Connect Pera Wallet")
+                            .font(.system(size: 13, weight: .semibold))
                     }
+                    .foregroundColor(Color(hex: 0x111111))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(Theme.peraYellow)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Theme.peraYellowBorder, lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(isConnecting)
-                .controlSize(.large)
-            } footer: {
-                Text("Opens Pera Wallet to sign in. Requires the Pera app to be installed.")
-            }
-
-            Section {
-                TextField("58-character Algorand address", text: $manualAddress)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .font(.callout.monospaced())
-                    .submitLabel(.done)
-
-                Button {
-                    Task { await connectManualAddress() }
-                } label: {
-                    Label("Use This Address", systemImage: "keyboard")
-                }
+                .buttonStyle(.plain)
                 .disabled(!isValidAddressFormat(manualAddress) || isConnecting)
-            } header: {
-                Text("Enter Address")
-            } footer: {
-                Text("If you hold your key outside Pera, enter your address. You'll still sign a challenge with your wallet.")
-            }
-        }
-    }
+                .opacity(isValidAddressFormat(manualAddress) ? 1.0 : 0.55)
 
-    // MARK: Logged in
-
-    private var loggedInContent: some View {
-        List {
-            // Identity + balances.
-            Section {
-                if isLoading {
-                    HStack {
-                        Spacer()
-                        ProgressView()
-                        Spacer()
-                    }
-                    .padding(.vertical, 12)
-                } else {
-                    if let address = account?.address ?? authStore.address {
-                        LabeledContent("Address") {
-                            Text(shortAddress(address))
-                                .font(.callout.monospaced())
-                                .textSelection(.enabled)
-                        }
-                    }
-
-                    if let balances = account?.balances {
-                        if let atls = balances.atls {
-                            LabeledContent("ATLS") {
-                                Text(atls, format: .number.precision(.fractionLength(0...4)))
-                                    .fontWeight(.semibold)
-                            }
-                        }
-                        if let algo = balances.algo {
-                            LabeledContent("ALGO") {
-                                Text(algo, format: .number.precision(.fractionLength(0...4)))
-                                    .fontWeight(.semibold)
-                            }
-                        }
-                    }
-                }
-            } header: {
-                Text("Account")
-            } footer: {
-                if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red)
-                }
-            }
-
-            // API keys.
-            Section {
-                if keys.isEmpty && !isLoading {
-                    Text("No API keys yet.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(keys) { key in
-                    keyRow(key)
-                }
                 Button {
-                    newKeyName = ""
-                    showCreateKey = true
+                    Task { await requestNonce() }
                 } label: {
-                    Label("Create API Key", systemImage: "plus.circle")
+                    Text("Request Nonce")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Theme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
-            } header: {
-                Text("API Keys")
-            } footer: {
-                Text("Keys authenticate requests to the datom.maps API via the X-API-Key header. The secret is shown only once.")
-            }
-            .sheet(isPresented: $showCreateKey) {
-                NavigationStack {
-                    createKeyForm
-                }
-            }
-            .alert("New API key created", isPresented: secretAlertBinding) {
-                Button("Copy") {
-                    UIPasteboard.general.string = freshlyCreatedSecret
-                }
-                Button("Done", role: .cancel) {}
-            } message: {
-                Text("Store this secret now — it will not be shown again.\n\n\(freshlyCreatedSecret ?? "")")
+                .buttonStyle(.plain)
+                .disabled(!isValidAddressFormat(manualAddress) || isConnecting)
+                .opacity(isValidAddressFormat(manualAddress) ? 1.0 : 0.55)
             }
 
-            // Danger zone.
-            Section {
-                Button(role: .destructive) {
-                    showDeleteConfirm = true
-                } label: {
-                    HStack {
-                        Spacer()
-                        if isDeleting {
-                            ProgressView()
-                        } else {
-                            Label("Delete Account", systemImage: "trash")
-                        }
-                        Spacer()
-                    }
-                }
-                .disabled(isDeleting)
-            } footer: {
-                Text("Permanently removes your account, its API keys and sessions.")
-            }
-            .confirmationDialog(
-                "Delete your account?",
-                isPresented: $showDeleteConfirm,
-                titleVisibility: .visible
-            ) {
-                Button("Delete Account", role: .destructive) {
-                    Task { await deleteAccount() }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This permanently removes your account, its API keys and sessions. This cannot be undone.")
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task {
-                        authStore.logout()
-                        resetState()
-                    }
-                } label: {
-                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
-                }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if isLoading {
-                    ProgressView()
-                } else {
+            if let nonce = authStore.pendingNonce {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("MESSAGE TO SIGN")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(Theme.muted)
+
+                    Text(nonce.message)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundColor(Color(hex: 0xe6edf3))
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(hex: 0x0d1a2d))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .textSelection(.enabled)
+
                     Button {
-                        Task { await loadIfNeeded() }
+                        UIPasteboard.general.string = nonce.message
+                        statusBanner = "Challenge message copied."
                     } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
+                        Label("Copy message", systemImage: "doc.on.doc")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Theme.accentInk)
                     }
+                    .buttonStyle(.plain)
+
+                    TextField("Paste base64url Ed25519 signature", text: $pastedSignature)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .font(.system(size: 12, design: .monospaced))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Theme.cardBg)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(Theme.line2, lineWidth: 1)
+                        )
+
+                    Button {
+                        Task { await verifyPastedSignature(nonce: nonce.nonce) }
+                    } label: {
+                        Text("Verify & Sign In")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(Theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(pastedSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isConnecting)
                 }
+                .padding(.top, 4)
             }
         }
-        .refreshable { await loadIfNeeded() }
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    // MARK: Create-key form
+    // MARK: API Keys Card (matching Web /account)
 
-    private var createKeyForm: some View {
-        Form {
-            Section {
-                TextField("Name (optional)", text: $newKeyName)
-                    .submitLabel(.done)
-            } footer: {
-                Text("A label to help you recognise this key later.")
+    private var apiKeysCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("API Keys")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(Theme.ink)
+                Spacer()
+                if isLoading { ProgressView().scaleEffect(0.8) }
             }
 
-            Section {
+            Text("Authenticate API requests with X-API-Key: dm_… or Authorization: Bearer dm_…")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.muted)
+
+            HStack(spacing: 8) {
+                TextField("New key name (e.g. iphone)", text: $newKeyName)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Theme.cardBg)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Theme.line2, lineWidth: 1)
+                    )
+
                 Button {
                     Task { await createKey() }
                 } label: {
-                    Label("Create Key", systemImage: "key")
+                    Text("Create key")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Theme.accent)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
+                .buttonStyle(.plain)
                 .disabled(isLoading)
             }
-        }
-        .navigationTitle("New API Key")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { showCreateKey = false }
-            }
-        }
-        .interactiveDismissDisabled(isLoading)
-    }
 
-    // MARK: Rows
-
-    private func keyRow(_ key: APIKey) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(key.name ?? "Untitled")
-                    .font(.body)
-                Text(key.prefix.map { "\($0)…" } ?? "dm_…")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if key.lastUsedAt != nil {
-                Text("used")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                Task { await revokeKey(key) }
-            } label: {
-                Label("Revoke", systemImage: "xmark.circle")
-            }
-        }
-        .contextMenu {
-            if let secret = key.secret {
-                Button {
-                    UIPasteboard.general.string = secret
-                } label: {
-                    Label("Copy Secret", systemImage: "doc.on.doc")
+            if let secret = freshlyCreatedSecret {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("NEW KEY SECRET (SHOWN ONCE)")
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(Theme.muted)
+                    Text(secret)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundColor(Color(hex: 0x9ecbff))
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(hex: 0x0d1a2d))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .textSelection(.enabled)
+                    Button {
+                        UIPasteboard.general.string = secret
+                        statusBanner = "API key secret copied to clipboard."
+                    } label: {
+                        Label("Copy secret", systemImage: "doc.on.doc")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(Theme.accentInk)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            Button(role: .destructive) {
-                Task { await revokeKey(key) }
-            } label: {
-                Label("Revoke Key", systemImage: "xmark.circle")
+
+            if keys.isEmpty && !isLoading {
+                Text("No API keys yet.")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Theme.muted)
+                    .padding(.vertical, 4)
+            } else {
+                ForEach(keys) { key in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text((key.name?.isEmpty == false) ? key.name! : "default")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundColor(Theme.ink)
+                            Text("\(key.prefix ?? "dm_")…")
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundColor(Theme.muted)
+                        }
+                        Spacer()
+                        Button {
+                            Task { await revokeKey(key) }
+                        } label: {
+                            Text("Revoke")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.danger)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(Theme.panel)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .stroke(Theme.danger.opacity(0.35), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 6)
+                    .overlay(alignment: .bottom) {
+                        Divider().background(Theme.line.opacity(0.7))
+                    }
+                }
             }
         }
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: Danger Zone
+
+    private var dangerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Delete Account")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(Theme.ink)
+
+            Text("This is irreversible. Deleting the account also revokes every API key and ends every session.")
+                .font(.system(size: 12.5))
+                .foregroundColor(Theme.muted)
+
+            Toggle(isOn: $confirmDeleteChecked) {
+                Text("I understand this cannot be undone")
+                    .font(.system(size: 12.5))
+                    .foregroundColor(Theme.ink)
+            }
+            .tint(Theme.danger)
+
+            Button {
+                showDeleteConfirm = true
+            } label: {
+                HStack {
+                    Spacer()
+                    if isDeleting {
+                        ProgressView()
+                    } else {
+                        Text("Delete Account")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.danger)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 9)
+                .background(Theme.dangerSoft)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Theme.danger.opacity(0.35), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(!confirmDeleteChecked || isDeleting)
+            .opacity(confirmDeleteChecked ? 1.0 : 0.5)
+        }
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    // MARK: Preferences & Treasury & Saved
+
+    private var preferencesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Preferences")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(Theme.ink)
+
+            HStack(spacing: 8) {
+                unitChip("Miles (mi)", selected: !appModel.useMetricUnits) {
+                    appModel.setMetric(false)
+                }
+                unitChip("Kilometers (km)", selected: appModel.useMetricUnits) {
+                    appModel.setMetric(true)
+                }
+            }
+        }
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func unitChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(selected ? Theme.accentInk : Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(selected ? Theme.accentSoft : Theme.panel)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(selected ? Theme.accentBorder : Theme.line2, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var treasuryCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ATLS Treasury & Rewards Pool")
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundColor(Theme.ink)
+            Text(APIClient.treasuryAddress)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(Theme.muted)
+                .textSelection(.enabled)
+            Text("Native token: ATLS (ASA \(APIClient.atlsAssetId)). Payments & contributor rewards route here.")
+                .font(.system(size: 12))
+                .foregroundColor(Theme.muted)
+            Button {
+                UIPasteboard.general.string = APIClient.treasuryAddress
+                statusBanner = "Treasury address copied."
+            } label: {
+                Text("Copy Treasury Address")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.cardBg)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Theme.line2, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var savedPlacesCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Saved Places (\(savedPlaces.count))")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(Theme.ink)
+
+            ForEach(savedPlaces.prefix(12)) { place in
+                Button {
+                    dismiss()
+                    onSelectPlace?(place)
+                } label: {
+                    HStack {
+                        Circle()
+                            .fill(CategoryStyle.color(for: place.categoryGroup ?? place.category))
+                            .frame(width: 8, height: 8)
+                        Text(place.name)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(Theme.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.faint)
+                    }
+                    .padding(.vertical, 5)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var menuCard: some View {
+        VStack(spacing: 0) {
+            Button {
+                showAttributions = true
+            } label: {
+                HStack(spacing: 11) {
+                    Image(systemName: "info.circle")
+                        .foregroundColor(Theme.muted)
+                    Text("Help & OpenStreetMap attributions")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(Theme.ink)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(.plain)
+
+            Divider().background(Theme.line)
+
+            Link(destination: URL(string: "https://github.com/cannotkenpute/datom-maps")!) {
+                HStack(spacing: 11) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                        .foregroundColor(Theme.muted)
+                    Text("datom.maps on GitHub")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(Theme.ink)
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.faint)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+            }
+        }
+        .background(Theme.panel)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Theme.line, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: Networking
@@ -324,34 +733,65 @@ struct AccountView: View {
         do {
             account = try await client.me(token: token)
             keys = try await client.listKeys(token: token)
+            if let addr = account?.address ?? authStore.address {
+                await refreshBalances(address: addr)
+            }
         } catch {
             errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func refreshBalances(address: String) async {
+        if let bals = try? await client.fetchAlgoBalances(address: address) {
+            liveBalances = bals
         }
     }
 
     private func connectPera() async {
-        isConnecting = true
-        defer { isConnecting = false }
-        errorMessage = nil
-        do {
-            try await authStore.loginWithPera()
-            await loadIfNeeded()
-        } catch {
-            errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
-        }
-    }
-
-    private func connectManualAddress() async {
-        let address = manualAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isValidAddressFormat(address) else {
+        let addr = manualAddress.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard isValidAddressFormat(addr) else {
             errorMessage = "Enter a valid 58-character Algorand address."
             return
         }
         isConnecting = true
         defer { isConnecting = false }
         errorMessage = nil
+        statusBanner = nil
         do {
-            try await authStore.loginWithPera(address: address)
+            try await authStore.loginWithPera(address: addr)
+            statusBanner = "Signed in with Pera Wallet."
+            await loadIfNeeded()
+        } catch {
+            errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func requestNonce() async {
+        isConnecting = true
+        defer { isConnecting = false }
+        errorMessage = nil
+        statusBanner = nil
+        do {
+            let n = try await authStore.requestNonce(for: manualAddress)
+            statusBanner = "Nonce issued (expires in \(n.expiresIn)s). Sign the message with your wallet and paste the signature below."
+        } catch {
+            errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    private func verifyPastedSignature(nonce: String) async {
+        isConnecting = true
+        defer { isConnecting = false }
+        errorMessage = nil
+        statusBanner = nil
+        do {
+            try await authStore.verifyManualSignature(
+                address: manualAddress,
+                signature: pastedSignature,
+                nonce: nonce
+            )
+            pastedSignature = ""
+            statusBanner = "Signed in."
             await loadIfNeeded()
         } catch {
             errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
@@ -362,10 +802,13 @@ struct AccountView: View {
         guard let token = authStore.token else { return }
         isLoading = true
         defer { isLoading = false }
+        errorMessage = nil
         do {
-            let key = try await client.createKey(name: newKeyName, token: token)
-            showCreateKey = false
+            let label = newKeyName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = try await client.createKey(name: label.isEmpty ? "default" : label, token: token)
             freshlyCreatedSecret = key.secret
+            newKeyName = ""
+            statusBanner = "Key created. Copy the secret now — it is shown only once."
             keys = try await client.listKeys(token: token)
         } catch {
             errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
@@ -376,8 +819,10 @@ struct AccountView: View {
         guard let token = authStore.token else { return }
         isLoading = true
         defer { isLoading = false }
+        errorMessage = nil
         do {
-            try await client.revokeKey(id: key.id, token: token)
+            _ = try await client.revokeKey(id: key.id, token: token)
+            statusBanner = "Key revoked."
             keys = try await client.listKeys(token: token)
         } catch {
             errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
@@ -388,65 +833,33 @@ struct AccountView: View {
         guard let token = authStore.token else { return }
         isDeleting = true
         defer { isDeleting = false }
+        errorMessage = nil
         do {
-            try await client.deleteAccount(token: token)
+            _ = try await client.deleteAccount(token: token)
             authStore.logout()
             resetState()
+            statusBanner = "Account deleted."
         } catch {
             errorMessage = (error as? ApiError)?.errorDescription ?? error.localizedDescription
         }
     }
 
-    // MARK: Helpers
-
     private func resetState() {
         account = nil
+        liveBalances = nil
         keys = []
-        errorMessage = nil
         manualAddress = ""
+        pastedSignature = ""
         freshlyCreatedSecret = nil
+        confirmDeleteChecked = false
     }
 
-    /// 58-char base32 (A–Z, 2–7) Algorand address — mirrors the backend check.
     private func isValidAddressFormat(_ address: String) -> Bool {
-        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count == 58 else { return false }
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
-        return trimmed.unicodeScalars.allSatisfy { allowed.contains($0) }
+        AuthStore.isValidAddress(address)
     }
 
     private func shortAddress(_ address: String) -> String {
-        guard address.count > 12 else { return address }
-        let start = address.prefix(8)
-        let end = address.suffix(4)
-        return "\(start)…\(end)"
-    }
-
-    // MARK: Alert bindings
-
-    private var errorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )
-    }
-
-    private var secretAlertBinding: Binding<Bool> {
-        Binding(
-            get: { freshlyCreatedSecret != nil },
-            set: { if !$0 { freshlyCreatedSecret = nil } }
-        )
-    }
-}
-
-// MARK: - Preview
-
-struct AccountView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationStack {
-            AccountView()
-        }
-        .environmentObject(AuthStore.preview)
-        .environmentObject(APIClient.preview)
+        guard address.count > 16 else { return address }
+        return "\(address.prefix(8))…\(address.suffix(6))"
     }
 }

@@ -1,8 +1,9 @@
 # Datom Maps — Native Swift iOS App
 
-SwiftUI + MapKit client for [datom.maps](https://map.datom.world). This is the
-native Swift port of the map/search slice, distinct from the Objective-C
-prototypes under `ios/` (Jolt-in-a-shell) and `ios-uikit-osm/` (UIKit + OSM).
+SwiftUI + OpenStreetMap client for [datom.maps](https://map.datom.world). This
+is the native Swift port matching the Web app's UI look and feature set (zero
+Apple MapKit), distinct from the Objective-C prototypes under `ios/`
+(Jolt-in-a-shell) and `ios-uikit-osm/` (UIKit + OSM).
 
 The single source of truth for the API contract and app architecture is
 [`API_REFERENCE.md`](API_REFERENCE.md) — read that first. This README covers the
@@ -18,7 +19,12 @@ rules.
 
 ## Architecture
 
-- **UI:** SwiftUI, with a MapKit `Map` for the map (no Leaflet, no web view).
+- **UI & Map:** SwiftUI matching the Web app's design tokens and layout (top bar
+  with `◈ datom.maps`, search dropdown, gold Curated toggle, category pills,
+  floating Layers/Measure/Location controls, OSRM Directions panel, and place/city
+  detail sheets), powered by a pure-Swift OpenStreetMap tile engine
+  (`OSMMapView.swift`, zero Apple MapKit). Supports Standard OSM, Satellite
+  (Esri), Terrain (OpenTopoMap), Humanitarian (HOT), Cycle, and Dark mode.
 - **Networking:** `URLSession` with Swift `async/await`. All models are
   `Codable` and decode the JSON shapes documented in `API_REFERENCE.md`.
 - **Login / identity:** Pera Wallet (Algorand) self-custody, challenge/response

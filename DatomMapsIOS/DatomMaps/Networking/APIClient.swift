@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 
 // MARK: - NewPlace
 // Payload for POST /api/places. All fields optional except name/category/lat/lon.
@@ -63,22 +64,18 @@ struct NewPlace: Codable {
 
 // MARK: - APIClient
 
-/// `final class` networking layer. All requests are `URLSession` `async/await`
+/// `final class` networking layer. All requests use `URLSession` `async/await`
 /// and decode into the shared `Models` types (`Place`, `City`, `CityDatoms`, `Account`).
-/// Errors are surfaced as `ApiError`.
-///
-/// Conforms to `ObservableObject` + `AccountAPIClient` so it can be injected via
-/// `@EnvironmentObject` (as the view agents expect) and consumed by `AuthStore`.
 final class APIClient: ObservableObject {
     static let shared = APIClient()
+
+    static let atlsAssetId: Int64 = 3_804_567_837
+    static let treasuryAddress = "57NTVFQXZ6TQCVK4QR6EGXLRXKUZEOYQRBCTYIOW2CPX6UV64YARV33734"
 
     @Published var baseURL: URL
     let session: URLSession
     let decoder: JSONDecoder
 
-    /// - Parameters:
-    ///   - baseURL: Server root; production default `https://map.datom.world`.
-    ///   - session: Injectable for testing; defaults to `.shared`.
     init(
         baseURL: URL = URL(string: "https://map.datom.world")!,
         session: URLSession = .shared
@@ -88,7 +85,6 @@ final class APIClient: ObservableObject {
         self.decoder = JSONDecoder()
     }
 
-    /// Preview instance for SwiftUI previews.
     static var preview: APIClient { APIClient() }
 
     // MARK: Health
@@ -104,7 +100,7 @@ final class APIClient: ObservableObject {
 
     // MARK: Places
 
-    /// `GET /api/places` -> full catalog of places (not paginated).
+    /// `GET /api/places` -> full catalog of places.
     func places() async throws -> [Place] {
         try await get(path: "/api/places")
     }
@@ -116,7 +112,8 @@ final class APIClient: ObservableObject {
             URLQueryItem(name: "lat", value: String(lat)),
             URLQueryItem(name: "lon", value: String(lon))
         ]
-        let data = try await getData(url: components.url!)
+        guard let url = components.url else { throw ApiError.invalidURL }
+        let data = try await getData(url: url)
         return try decoder.decode(PlacesEnvelope.self, from: data).places
     }
 
@@ -129,19 +126,26 @@ final class APIClient: ObservableObject {
             URLQueryItem(name: "north", value: String(north)),
             URLQueryItem(name: "east", value: String(east))
         ]
-        let data = try await getData(url: components.url!)
+        guard let url = components.url else { throw ApiError.invalidURL }
+        let data = try await getData(url: url)
         return try decoder.decode(PlacesEnvelope.self, from: data).places
     }
 
-    /// `GET /api/cities` -> `CityDatoms`, folded into `[City]`.
-    func cities() async throws -> [City] {
+    /// `GET /api/cities` -> `CityDatoms` (datom.world/d5 document) + folded `[City]`.
+    func citiesDocument() async throws -> (document: CityDatoms, cities: [City]) {
         let datoms: CityDatoms = try await get(path: "/api/cities")
-        return CityDatoms.fromDatoms(datoms.datoms, count: datoms.count)
+        let folded = CityDatoms.fromDatoms(datoms.datoms, count: datoms.count)
+        return (datoms, folded)
+    }
+
+    /// `GET /api/cities` -> folded `[City]`.
+    func cities() async throws -> [City] {
+        try await citiesDocument().cities
     }
 
     /// `GET /api/datoms/query?bbox=south,west,north,east&limit=N` or `?id=<id>&limit=1`
     /// -> `{"places":[...]}`.
-    func queryDatoms(bbox: String?, limit: Int, id: String?) async throws -> [Place] {
+    func queryDatoms(bbox: String?, limit: Int, id: String? = nil, query: String? = nil) async throws -> [Place] {
         var components = URLComponents(url: baseURL.appendingPathComponent("api/datoms/query"), resolvingAgainstBaseURL: false)!
         var items: [URLQueryItem] = [URLQueryItem(name: "limit", value: String(limit))]
         if let bbox = bbox, !bbox.isEmpty {
@@ -150,8 +154,15 @@ final class APIClient: ObservableObject {
         if let id = id, !id.isEmpty {
             items.append(URLQueryItem(name: "id", value: id))
         }
+        if let query = query, !query.isEmpty {
+            items.append(URLQueryItem(name: "q", value: query))
+        }
         components.queryItems = items
-        let data = try await getData(url: components.url!)
+        guard let url = components.url else { throw ApiError.invalidURL }
+        let data = try await getData(url: url)
+        if let direct = try? decoder.decode([Place].self, from: data) {
+            return direct
+        }
         return try decoder.decode(PlacesEnvelope.self, from: data).places
     }
 
@@ -166,13 +177,111 @@ final class APIClient: ObservableObject {
         return try decoder.decode(PlaceEnvelope.self, from: data).place
     }
 
+    // MARK: OpenStreetMap Routing & Geocoding (OSRM + Nominatim)
+
+    /// In-app OSRM directions matching the Web app's `openDirections()`.
+    func fetchRoute(
+        from origin: CLLocationCoordinate2D,
+        to destination: CLLocationCoordinate2D,
+        destinationName: String,
+        mode: RouteMode
+    ) async throws -> ActiveRoute {
+        let path = String(
+            format: "https://router.project-osrm.org/route/v1/%@/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
+            mode.osrmProfile,
+            origin.longitude, origin.latitude,
+            destination.longitude, destination.latitude
+        )
+        guard let url = URL(string: path) else { throw ApiError.invalidURL }
+        var req = URLRequest(url: url)
+        req.setValue("DatomMaps/1.0 (iOS; OpenStreetMap)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: req)
+        try validate(response: response, data: data)
+        let decoded = try decoder.decode(OSRMResponse.self, from: data)
+        guard let first = decoded.routes.first else {
+            throw ApiError.server(message: "No route found between these points.")
+        }
+        let coords = first.geometry.coordinates.compactMap { pair -> CLLocationCoordinate2D? in
+            guard pair.count >= 2 else { return nil }
+            return CLLocationCoordinate2D(latitude: pair[1], longitude: pair[0])
+        }
+        let steps: [RouteStep] = (first.legs.first?.steps ?? []).prefix(20).map { step in
+            let parts = [
+                step.maneuver?.type,
+                step.maneuver?.modifier,
+                (step.name?.isEmpty == false) ? "onto \(step.name!)" : nil
+            ].compactMap { $0 }.filter { !$0.isEmpty }
+            let text = parts.isEmpty ? "Continue" : parts.joined(separator: " ")
+            return RouteStep(instruction: text.prefix(1).uppercased() + text.dropFirst(), distanceMeters: step.distance ?? 0)
+        }
+        return ActiveRoute(
+            destinationName: destinationName,
+            destination: destination,
+            mode: mode,
+            durationSeconds: first.duration,
+            distanceMeters: first.distance,
+            coordinates: coords,
+            steps: steps
+        )
+    }
+
+    /// Viewbox-bounded Nominatim area search matching Web's `geocodeGlobal()`.
+    func searchNominatim(query: String, south: Double, west: Double, north: Double, east: Double) async throws -> [NominatimPlace] {
+        var comps = URLComponents(string: "https://nominatim.openstreetmap.org/search")!
+        let vb = String(format: "%.4f,%.4f,%.4f,%.4f", west, north, east, south)
+        comps.queryItems = [
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "limit", value: "5"),
+            URLQueryItem(name: "bounded", value: "1"),
+            URLQueryItem(name: "viewbox", value: vb),
+            URLQueryItem(name: "q", value: query)
+        ]
+        guard let url = comps.url else { throw ApiError.invalidURL }
+        var req = URLRequest(url: url)
+        req.setValue("DatomMaps/1.0 (iOS; OpenStreetMap)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: req)
+        try validate(response: response, data: data)
+        return try decoder.decode([NominatimPlace].self, from: data)
+    }
+
+    /// Nominatim reverse geocoding for dropped pins matching Web's `showDroppedPin()`.
+    func reverseGeocode(lat: Double, lon: Double) async throws -> NominatimPlace {
+        var comps = URLComponents(string: "https://nominatim.openstreetmap.org/reverse")!
+        comps.queryItems = [
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "lat", value: String(format: "%.6f", lat)),
+            URLQueryItem(name: "lon", value: String(format: "%.6f", lon))
+        ]
+        guard let url = comps.url else { throw ApiError.invalidURL }
+        var req = URLRequest(url: url)
+        req.setValue("DatomMaps/1.0 (iOS; OpenStreetMap)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: req)
+        try validate(response: response, data: data)
+        return try decoder.decode(NominatimPlace.self, from: data)
+    }
+
+    /// Fetch live Algorand Mainnet ALGO & ATLS (ASA 3804567837) balances.
+    func fetchAlgoBalances(address: String) async throws -> Balances {
+        guard let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "https://mainnet-api.algonode.cloud/v2/accounts/\(encoded)") else {
+            throw ApiError.invalidURL
+        }
+        let (data, response) = try await session.data(from: url)
+        try validate(response: response, data: data)
+        let acct = try decoder.decode(AlgoNodeAccount.self, from: data)
+        let algo = Decimal(acct.amount ?? 0) / Decimal(1_000_000)
+        let atlsAmount = acct.assets?.first(where: { $0.assetId == Self.atlsAssetId })?.amount ?? 0
+        return Balances(atls: Decimal(atlsAmount), algo: algo)
+    }
+
     // MARK: Account (Pera / Algorand)
 
     /// `GET /api/account/nonce?address=<addr>` -> `{"nonce":...,"message":...,"expires_in":...}`.
     func getNonce(address: String) async throws -> NonceResponse {
         var components = URLComponents(url: baseURL.appendingPathComponent("api/account/nonce"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "address", value: address)]
-        let data = try await getData(url: components.url!)
+        guard let url = components.url else { throw ApiError.invalidURL }
+        let data = try await getData(url: url)
         return try decoder.decode(NonceResponse.self, from: data)
     }
 
@@ -202,6 +311,9 @@ final class APIClient: ObservableObject {
         request.httpBody = try JSONEncoder().encode(CreateKeyRequest(name: name))
         let (data, response) = try await session.data(for: request)
         try validate(response: response, data: data)
+        if let wrapped = try? decoder.decode(CreateKeyEnvelope.self, from: data) {
+            return wrapped.key
+        }
         return try decoder.decode(APIKey.self, from: data)
     }
 
@@ -220,10 +332,12 @@ final class APIClient: ObservableObject {
         return try decoder.decode(RevokeKeyResponse.self, from: data)
     }
 
-    /// `POST /api/account/delete` -> `{"ok":true,"deleted":...}`.
+    /// `POST /api/account/delete` `{"confirm":"delete"}` -> `{"ok":true,"deleted":true}`.
     func deleteAccount(token: String) async throws -> DeleteAccountResponse {
         var request = try makeRequest(path: "/api/account/delete", token: token)
         request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(["confirm": "delete"])
         let (data, response) = try await session.data(for: request)
         try validate(response: response, data: data)
         return try decoder.decode(DeleteAccountResponse.self, from: data)
@@ -243,19 +357,24 @@ final class APIClient: ObservableObject {
     }
 
     private func get<T: Decodable>(path: String, token: String? = nil) async throws -> T {
-        let data = try await getData(url: try makeRequest(path: path, token: token).url!)
+        var request = try makeRequest(path: path, token: token)
+        request.httpMethod = "GET"
+        let (data, response) = try await session.data(for: request)
+        try validate(response: response, data: data)
         return try decoder.decode(T.self, from: data)
     }
 
-    private func getData(url: URL) async throws -> Data {
+    private func getData(url: URL, token: String? = nil) async throws -> Data {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
+        if let token = token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         let (data, response) = try await session.data(for: request)
         try validate(response: response, data: data)
         return data
     }
 
-    /// Validates the HTTP status and folds error bodies into `ApiError`.
     private func validate(response: URLResponse, data: Data) throws {
         guard let http = response as? HTTPURLResponse else {
             throw ApiError.invalidResponse
@@ -292,6 +411,56 @@ private struct PlaceEnvelope: Codable {
     let place: Place
 }
 
+private struct CreateKeyEnvelope: Codable {
+    let ok: Bool?
+    let key: APIKey
+}
+
+private struct OSRMResponse: Decodable {
+    let routes: [OSRMRoute]
+}
+
+private struct OSRMRoute: Decodable {
+    let duration: Double
+    let distance: Double
+    let geometry: OSRMGeometry
+    let legs: [OSRMLeg]
+}
+
+private struct OSRMGeometry: Decodable {
+    let coordinates: [[Double]]
+}
+
+private struct OSRMLeg: Decodable {
+    let steps: [OSRMStepDTO]
+}
+
+private struct OSRMStepDTO: Decodable {
+    let name: String?
+    let distance: Double?
+    let maneuver: OSRMManeuver?
+}
+
+private struct OSRMManeuver: Decodable {
+    let type: String?
+    let modifier: String?
+}
+
+private struct AlgoNodeAccount: Decodable {
+    let amount: Int64?
+    let assets: [AlgoNodeAsset]?
+}
+
+private struct AlgoNodeAsset: Decodable {
+    let assetId: Int64
+    let amount: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case assetId = "asset-id"
+        case amount
+    }
+}
+
 // MARK: - Account request/response DTOs
 
 private struct VerifyRequest: Codable {
@@ -326,8 +495,6 @@ private struct AccountEnvelope: Codable {
 }
 
 /// One API key's metadata (plus the one-time `secret` on create).
-/// Decodes both the `POST /api/account/keys` create response and the
-/// `GET /api/account/keys` metadata list.
 struct APIKey: Codable, Identifiable, Hashable {
     let id: String
     let name: String?
@@ -362,5 +529,22 @@ struct RevokeKeyResponse: Codable {
 
 struct DeleteAccountResponse: Codable {
     let ok: Bool
-    let deleted: String?
+    let deleted: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case ok
+        case deleted
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ok = try c.decode(Bool.self, forKey: .ok)
+        if let b = try? c.decodeIfPresent(Bool.self, forKey: .deleted) {
+            deleted = b
+        } else if let s = try? c.decodeIfPresent(String.self, forKey: .deleted) {
+            deleted = !s.isEmpty
+        } else {
+            deleted = nil
+        }
+    }
 }

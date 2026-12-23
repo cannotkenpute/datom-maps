@@ -1,39 +1,48 @@
 import SwiftUI
+import UIKit
 
-// MARK: - Theme: Color tokens, category groups, and shared view primitives.
-//
-// Single source of truth for the iOS 16 SwiftUI app's visual language.
-// Everything here is public and reusable so any view can stay consistent
-// with the tokens below instead of hard-coding hex values or SF Symbols.
+// MARK: - Theme: Exact Web CSS design tokens from http_server.clj (:root)
 
-/// App-wide color tokens. Extend with `public extension Color` accessors
-/// so call sites read like `Color.accent` / `Color.ok` instead of raw hex.
 public enum Theme {
-    // MARK: Core palette
+    // Core surfaces & text (matching Web :root variables)
+    public static let bg = Color(hex: 0xf3f5f7)
+    public static let panel = Color(hex: 0xffffff)
+    public static let ink = Color(hex: 0x151a20)
+    public static let muted = Color(hex: 0x5f6b78)
+    public static let faint = Color(hex: 0x8b95a1)
+    public static let line = Color(hex: 0xe2e7ec)
+    public static let line2 = Color(hex: 0xd0d7de)
+    public static let searchBg = Color(hex: 0xf1f3f5)
+    public static let hoverBg = Color(hex: 0xf4f7fa)
+    public static let cardBg = Color(hex: 0xf7f9fb)
 
-    /// Primary brand accent (a confident blue, #0a5cd1).
+    // Brand & semantic accents
     public static let accent = Color(hex: 0x0a5cd1)
+    public static let accentSoft = Color(hex: 0xe7f0fd)
+    public static let accentInk = Color(hex: 0x0a4cab)
+    public static let accentBorder = Color(hex: 0xc9dcfa)
+    public static let ok = Color(hex: 0x1a7f37)
+    public static let okSoft = Color(hex: 0xe8f5ec)
+    public static let danger = Color(hex: 0xc5221f)
+    public static let dangerSoft = Color(hex: 0xfcecea)
+    public static let star = Color(hex: 0xe0a01a)
+    public static let darkSurface = Color(hex: 0x171b20)
+    public static let communityGreen = Color(hex: 0x16a34a)
+    public static let peraYellow = Color(hex: 0xffee55)
+    public static let peraYellowBorder = Color(hex: 0xe5d22b)
 
-    /// Primary body text.
-    public static let ink = Color(hex: 0x1c1c1e)
-
-    /// Secondary / de-emphasized text.
-    public static let muted = Color(hex: 0x8e8e93)
-
-    /// Positive status (open places, success).
-    public static let ok = Color(hex: 0x1e8e3e)
-
-    /// Negative status (closed places, errors).
-    public static let danger = Color(hex: 0xd93025)
-
-    /// Standout/rating accent (reviews, favourites).
-    public static let star = Color(hex: 0xf9a825)
+    // Curated / Staff Picks gold tokens
+    public static let curatedBg = Color(hex: 0xfff7e6)
+    public static let curatedTagBg = Color(hex: 0xfff4dc)
+    public static let curatedBorder = Color(hex: 0xf0c36b)
+    public static let curatedInk = Color(hex: 0x7a4b00)
+    public static let curatedSub = Color(hex: 0x8a6a1f)
+    public static let curatedStar = Color(hex: 0xf0b429)
 }
 
 // MARK: - Color(hex:) convenience
 
 public extension Color {
-    /// Build a `Color` from a 0xRRGGBB Int literal (alpha implicit 1.0).
     init(hex: UInt32) {
         self.init(
             .sRGB,
@@ -45,57 +54,78 @@ public extension Color {
     }
 }
 
-// MARK: - Category groups
+public extension UIColor {
+    convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xff) / 255.0,
+            green: CGFloat((hex >> 8) & 0xff) / 255.0,
+            blue: CGFloat(hex & 0xff) / 255.0,
+            alpha: 1.0
+        )
+    }
+}
 
-/// A display group that maps a place's `category_group` string (from the API)
-/// to a tint color and an SF Symbol for compact filters, legends and markers.
-///
-/// Unknown groups fall through to `default` so the UI never drops a place
-/// for lacking a recognized group.
+// MARK: - Category groups (exact Web poiColor() parity)
+
 public enum CategoryStyle {
-    /// Display group -> (tint color, SF Symbol name).
-    ///
-    /// Groups match the API's `category_group` values verbatim. The backend
-    /// overlay may emit richer names (e.g. "Parks & Recreation", "Groceries &
-    /// Markets"); those are deliberately *not* enumerated here — the task
-    /// contract pins exactly these five groups plus a default.
     public static let mapping: [String: (color: Color, symbol: String)] = [
-        "Food & Drink": (Theme.accent, "fork.knife"),
-        "Shopping": (Color(hex: 0xe91e63), "bag"),
-        "Health & Wellness": (Color(hex: 0x00b894), "cross.case"),
-        "Arts & Entertainment": (Color(hex: 0x8e44ad), "paintpalette"),
-        "Parks/Nature": (Color(hex: 0x27ae60), "leaf"),
+        "Food & Drink": (Color(hex: 0xf97316), "fork.knife"),
+        "Shopping": (Color(hex: 0x1a73e8), "bag"),
+        "Health & Wellness": (Color(hex: 0xd93025), "cross.case"),
+        "Arts & Entertainment": (Color(hex: 0x9333ea), "paintpalette"),
+        "Parks/Nature": (Color(hex: 0x188038), "leaf"),
     ]
 
-    /// Fallback used when a `category_group` is nil, empty, or unrecognized.
     public static let fallback: (color: Color, symbol: String) =
-        (Theme.muted, "mappin.circle.fill")
+        (Color(hex: 0xea4335), "mappin.circle.fill")
 
-    /// The SF Symbol for a category group (falls back to `mappin.circle.fill`).
-    public static func symbol(for group: String?) -> String {
-        guard let group, !group.isEmpty else { return fallback.symbol }
-        return mapping[group]?.symbol ?? fallback.symbol
+    /// Exact hex color matching Web's `poiColor(cat)` in http_server.clj.
+    public static func hex(for category: String?) -> UInt32 {
+        let c = (category ?? "").lowercased()
+        if c.contains("food") || c.contains("cafe") || c.contains("restaurant") || c.contains("drink") || c.contains("bar") || c.contains("bakery") {
+            return 0xf97316
+        }
+        if c.contains("shop") || c.contains("market") || c.contains("grocer") || c.contains("store") || c.contains("retail") {
+            return 0x1a73e8
+        }
+        if c.contains("park") || c.contains("nature") || c.contains("garden") {
+            return 0x188038
+        }
+        if c.contains("health") || c.contains("doctor") || c.contains("hospital") || c.contains("clinic") || c.contains("pharmacy") || c.contains("dentist") {
+            return 0xd93025
+        }
+        if c.contains("art") || c.contains("museum") || c.contains("entertain") {
+            return 0x9333ea
+        }
+        return 0xea4335
     }
 
-    /// The tint color for a category group.
+    public static func symbol(for group: String?) -> String {
+        guard let group, !group.isEmpty else { return fallback.symbol }
+        if let exact = mapping[group] { return exact.symbol }
+        let c = group.lowercased()
+        if c.contains("food") || c.contains("drink") || c.contains("cafe") || c.contains("restaurant") { return "fork.knife" }
+        if c.contains("shop") || c.contains("market") || c.contains("grocer") { return "bag" }
+        if c.contains("health") || c.contains("clinic") || c.contains("hospital") { return "cross.case" }
+        if c.contains("art") || c.contains("museum") || c.contains("entertain") { return "paintpalette" }
+        if c.contains("park") || c.contains("nature") { return "leaf" }
+        return fallback.symbol
+    }
+
     public static func color(for group: String?) -> Color {
-        guard let group, !group.isEmpty else { return fallback.color }
-        return mapping[group]?.color ?? fallback.color
+        Color(hex: hex(for: group))
+    }
+
+    public static func uiColor(for group: String?) -> UIColor {
+        UIColor(hex: hex(for: group))
     }
 }
 
 // MARK: - Status
 
-/// A place's opening status, normalized from the API's `status` string.
-///
-/// The backend emits `"open"`, `"closed"`, plus `"opening_soon"` and
-/// `"closing_soon"` (both treated as effectively open). Any unrecognized,
-/// empty, or absent value is treated as closed for display, matching the
-/// reference implementations on the desktop/mobile-core side.
 public enum PlaceStatus {
     case open, closed
 
-    /// Parse an API status string. Case-insensitive, underscore/space tolerant.
     public init(_ raw: String?) {
         switch (raw ?? "").lowercased() {
         case "open", "opening_now", "open now", "opening_soon", "closing_soon":
@@ -105,15 +135,13 @@ public enum PlaceStatus {
         }
     }
 
-    /// Human label for the badge.
     public var label: String {
         switch self {
         case .open: return "Open"
-        case .closed: return "Closed"
+        case .closed: return "Hours vary"
         }
     }
 
-    /// Badge tint color.
     public var color: Color {
         switch self {
         case .open: return Theme.ok
@@ -121,13 +149,18 @@ public enum PlaceStatus {
         }
     }
 
-    /// True when the place is considered open (including "soon" variants).
+    public var softBackground: Color {
+        switch self {
+        case .open: return Theme.okSoft
+        case .closed: return Theme.dangerSoft
+        }
+    }
+
     public var isOpen: Bool { self == .open }
 }
 
 // MARK: - StatusBadge
 
-/// A compact pill that renders a place's open/closed status.
 public struct StatusBadge: View {
     let status: PlaceStatus
 
@@ -142,17 +175,16 @@ public struct StatusBadge: View {
     public var body: some View {
         Text(status.label)
             .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 9)
+            .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .foregroundColor(status.color)
-            .background(status.color.opacity(0.14))
+            .background(status.softBackground)
             .clipShape(Capsule())
     }
 }
 
 // MARK: - InfoRow
 
-/// A label/value row used in place detail cards.
 public struct InfoRow: View {
     let label: String
     let value: String
@@ -178,9 +210,6 @@ public struct InfoRow: View {
 
 // MARK: - AsyncPhoto
 
-/// A remote photo thumbnail loaded asynchronously via `AsyncImage`,
-/// with a stable placeholder, category-tinted background, and rounded
-/// clipping. Falls back gracefully when the photo fails or is missing.
 public struct AsyncPhoto: View {
     let url: URL?
     let tint: Color
@@ -207,7 +236,7 @@ public struct AsyncPhoto: View {
                     case .failure:
                         placeholder
                     case .empty:
-                        placeholder.overlay(ProgressView().tint(.white.opacity(0.9)))
+                        placeholder.overlay(ProgressView().tint(Theme.muted))
                     @unknown default:
                         placeholder
                     }
@@ -218,15 +247,37 @@ public struct AsyncPhoto: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .background(tint.opacity(0.18))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color(hex: 0xe8edf2))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var placeholder: some View {
         Image(systemName: "photo")
             .resizable()
             .scaledToFit()
-            .padding(14)
-            .foregroundColor(tint)
+            .padding(18)
+            .foregroundColor(Theme.faint)
+    }
+}
+
+// MARK: - Distance & Duration Formatting
+
+enum Formatters {
+    static func distance(_ meters: Double, metric: Bool = false) -> String {
+        if metric {
+            if meters >= 1000 {
+                return String(format: "%.2f km", meters / 1000.0)
+            }
+            return "\(Int(meters.rounded())) m"
+        }
+        return String(format: "%.2f mi", meters / 1609.344)
+    }
+
+    static func duration(_ seconds: Double) -> String {
+        let mins = max(1, Int((seconds / 60.0).rounded()))
+        if mins >= 60 {
+            return "\(mins / 60) hr \(mins % 60) min"
+        }
+        return "\(mins) min"
     }
 }
