@@ -896,6 +896,10 @@ public final class MapsActivity extends Activity {
         Uri link = incomingLink(intent);
         if (link != null || Intent.ACTION_VIEW.equals(intent.getAction())
                 || Intent.ACTION_SEND.equals(intent.getAction())) {
+            // Do not leave the previously opened place active when a new, invalid
+            // share/VIEW intent arrives; every incoming link starts from a clean sheet.
+            pendingLink = null;
+            send("dismiss", new JSONObject(), false);
             pendingLink = link;
             openPendingLink();
         }
