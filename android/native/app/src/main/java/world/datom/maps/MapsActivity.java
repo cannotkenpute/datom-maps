@@ -871,7 +871,18 @@ public final class MapsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setPadding(0, dp(9), 0, dp(9));
         row.addView(label(key, 14, MUTED, false), new LinearLayout.LayoutParams(dp(85), WRAP));
-        row.addView(label(value, 14, INK, false), new LinearLayout.LayoutParams(0, WRAP, 1));
+        TextView detailValue = label(value, 14, INK, false);
+        row.addView(detailValue, new LinearLayout.LayoutParams(0, WRAP, 1));
+        if ("Phone".equals(key)) {
+            detailValue.setTextColor(BLUE);
+            detailValue.setContentDescription("Call " + value);
+            detailValue.setOnClickListener(v -> launch(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", value, null))));
+        } else if ("Website".equals(key)) {
+            String url = value.matches("(?i)^https?://.*") ? value : "https://" + value;
+            detailValue.setTextColor(BLUE);
+            detailValue.setContentDescription("Open website " + value);
+            detailValue.setOnClickListener(v -> launch(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+        }
         content.addView(row);
     }
 
