@@ -145,7 +145,21 @@
         (is (string? (:error bad)))
         (is (nil? (:share bad)))))
     (let [before-invalid (event "start" {})]
-      (is (= before-invalid (dissoc (event "share" {:id "nope"}) :error))))))
+      (is (= before-invalid (dissoc (event "share" {:id "nope"}) :error)))
+      ;; A failed share must not disturb a non-default view or its selection.
+      (event "search" {:query "Sang Kee"})
+      (event "category" {:group "Food & Drink"})
+      (event "select" {:id sang-kee})
+      (let [before (event "start" {})
+            bad (event "share" {:id "place:osm:missing"})]
+        (is (string? (:error bad)))
+        (is (= before (dissoc bad :error)))
+        ;; A valid share is also read-only for query, category, and selection.
+        (let [shared (event "share" {:id sang-kee})]
+          (is (= sang-kee (get-in shared [:selected :id])))
+          (is (= "Sang Kee" (:query shared)))
+          (is (= "Food & Drink" (:category shared)))
+          (is (= "/maps/mobile/place%3Aosm%3Anode1702834404" (:share shared))))))))
 
 (deftest config-event-exposes-osm-tile-policy
   (is (= 0 (core/start places-path search-path)))
