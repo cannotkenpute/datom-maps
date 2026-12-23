@@ -1308,14 +1308,24 @@ struct MapView: View {
 
         let (fetchedLive, fetchedComm) = await (liveTask, commTask)
         if !fetchedLive.isEmpty {
+            var updated = false
+            var nextLive = livePlaces
             for p in fetchedLive {
-                livePlaces[p.id] = p
+                if nextLive[p.id] != p {
+                    nextLive[p.id] = p
+                    updated = true
+                }
             }
-            if livePlaces.count > 2500 {
-                livePlaces = Dictionary(uniqueKeysWithValues: Array(livePlaces.prefix(1800)))
+            if updated {
+                if nextLive.count > 2500 {
+                    nextLive = Dictionary(uniqueKeysWithValues: Array(nextLive.prefix(1800)))
+                }
+                livePlaces = nextLive
             }
         }
-        communityPlaces = fetchedComm
+        if fetchedComm != communityPlaces {
+            communityPlaces = fetchedComm
+        }
         if forceToast {
             showToast("Loaded \(fetchedLive.count + fetchedComm.count) places in view")
         }
