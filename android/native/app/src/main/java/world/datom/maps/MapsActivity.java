@@ -335,7 +335,7 @@ public final class MapsActivity extends Activity {
             hideResults();
             // A blank-map tap closes the active place sheet through the same
             // Jolt state transition used by the web app's dismiss action.
-            send("dismiss", payload(), false);
+            send("dismiss", new JSONObject(), false);
             return true;
         });
         String tile = JSONObject.quote(getString(R.string.maps_tile_url));
