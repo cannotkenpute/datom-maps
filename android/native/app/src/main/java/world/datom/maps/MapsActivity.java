@@ -943,9 +943,30 @@ public final class MapsActivity extends Activity {
         if (encoded.isEmpty() || encoded.contains("/") || encoded.equals("index.html")
                 || encoded.equals("mobile")) return null;
         try {
-            // Uri.decode replaces malformed UTF-8; do not send a repaired identifier to the core.
-            return java.net.URLDecoder.decode(encoded.replace("+", "%2B"), "UTF-8");
-        } catch (IllegalArgumentException | java.io.UnsupportedEncodingException e) { return null; }
+            // URLDecoder silently replaces malformed UTF-8. Reject malformed escapes
+            // and byte sequences so an invalid shared URL cannot resolve as a repaired ID.
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            for (int i = 0; i < encoded.length();) {
+                char c = encoded.charAt(i);
+                if (c == '%') {
+                    if (i + 2 >= encoded.length()) return null;
+                    int high = Character.digit(encoded.charAt(i + 1), 16);
+                    int low = Character.digit(encoded.charAt(i + 2), 16);
+                    if (high < 0 || low < 0) return null;
+                    bytes.write((high << 4) | low);
+                    i += 3;
+                } else {
+                    int codePoint = encoded.codePointAt(i);
+                    byte[] literal = new String(Character.toChars(codePoint)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    bytes.write(literal, 0, literal.length);
+                    i += Character.charCount(codePoint);
+                }
+            }
+            return java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString();
+        } catch (java.nio.charset.CharacterCodingException | IllegalArgumentException e) { return null; }
     }
 
     private void share(JSONObject place) {
