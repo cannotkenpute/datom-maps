@@ -19,6 +19,13 @@
                       android:port="8787"
                       android:pathPrefix="/maps/" />
             </intent-filter>
+            <!-- Accept a plain-text place link from Android's share sheet. The
+                 activity still validates the URI against maps_web_origin. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

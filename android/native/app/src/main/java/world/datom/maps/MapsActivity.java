@@ -151,8 +151,8 @@ public final class MapsActivity extends Activity {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
-        if (saved == null && Intent.ACTION_VIEW.equals(getIntent().getAction())) {
-            pendingLink = getIntent().getData();
+        if (saved == null) {
+            pendingLink = incomingLink(getIntent());
         }
         bindCore();
     }
@@ -880,10 +880,23 @@ public final class MapsActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (Intent.ACTION_VIEW.equals(intent.getAction())) {
-            pendingLink = intent.getData();
+        Uri link = incomingLink(intent);
+        if (link != null || Intent.ACTION_VIEW.equals(intent.getAction())
+                || Intent.ACTION_SEND.equals(intent.getAction())) {
+            pendingLink = link;
             openPendingLink();
         }
+    }
+
+    private static Uri incomingLink(Intent intent) {
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) return intent.getData();
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text == null) return null;
+            try { return Uri.parse(text.trim()); }
+            catch (RuntimeException e) { return null; }
+        }
+        return null;
     }
 
     private void openPendingLink() {
