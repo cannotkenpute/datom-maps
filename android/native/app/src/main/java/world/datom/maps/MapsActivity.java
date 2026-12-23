@@ -376,8 +376,10 @@ public final class MapsActivity extends Activity {
                 || !"explore".equals(visibleTab)) return;
         LatLngBounds bounds = map.getProjection().getVisibleRegion(true).latLngBounds;
         double west = bounds.getLonWest(), east = bounds.getLonEast();
-        // Unwrapped or dateline-spanning native bounds conservatively include all longitudes.
-        if (west < -180 || east > 180 || east < west) { west = -180; east = 180; }
+        // Preserve MapLibre's west > east representation for a viewport crossing
+        // the antimeridian; the Jolt core accepts wrapped bounds and clusters them
+        // in the short longitude interval. Only unwrapped coordinates need widening.
+        if (west < -180 || east > 180) { west = -180; east = 180; }
         send("viewport", payload("south", Math.max(-90, bounds.getLatSouth()),
                 "west", west, "north", Math.min(90, bounds.getLatNorth()), "east", east), false);
     }
