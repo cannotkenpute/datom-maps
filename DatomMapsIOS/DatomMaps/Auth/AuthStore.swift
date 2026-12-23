@@ -287,7 +287,8 @@ final class AuthStore: ObservableObject {
     /// Pera-provided address helper when available; otherwise the manual
     /// entry fallback the user typed into the auth screen.
     private func resolveAddress() async throws -> String {
-        if let manual = manualAddressInput.trimmingCharacters(in: .whitespacesAndNewlines), !manual.isEmpty {
+        let manual = manualAddressInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !manual.isEmpty {
             guard Self.isValidAddress(manual) else { throw AuthError.invalidAddress }
             return manual
         }

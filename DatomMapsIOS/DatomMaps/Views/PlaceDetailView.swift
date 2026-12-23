@@ -39,7 +39,7 @@ struct PlaceDetailView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            StatusBadge(status: place.status)
+            StatusBadge(place.status)
         }
         .padding(.horizontal)
     }

@@ -115,7 +115,7 @@ private struct PlaceRowView: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 4) {
-                StatusBadge(status: place.status)
+                StatusBadge(place.status)
                 if let distance {
                     Text(distance)
                         .font(.caption)

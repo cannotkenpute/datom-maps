@@ -13,11 +13,11 @@ let DatomMapsBaseURL = URL(string: "https://map.datom.world")!
 final class AppModel: ObservableObject {
     /// Shared API client (Networking/APIClient.swift). `@Published` so views
     /// can observe client identity/configuration changes.
-    @Published let apiClient: APIClient
+    @Published var apiClient: APIClient
 
     /// Shared authentication store (Auth/AuthStore.swift). `@Published` so the
     /// account UI reacts to login/logout as soon as `AuthStore` publishes.
-    @Published let authStore: AuthStore
+    @Published var authStore: AuthStore
 
     /// True when a wallet session is authenticated (token present).
     /// Mirrors `authStore` so `AccountView` and friends can bind to `AppModel`
@@ -31,7 +31,7 @@ final class AppModel: ObservableObject {
         let auth = AuthStore()
         self.apiClient = api
         self.authStore = auth
-        self.isAuthenticated = auth.isAuthenticated
+        self.isAuthenticated = auth.isLoggedIn
     }
 }
 

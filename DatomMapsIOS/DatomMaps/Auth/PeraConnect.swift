@@ -201,8 +201,10 @@ public struct PeraConnect {
             return .failure(.malformedResponse)
         }
 
-        let values = Dictionary(items.map { ($0.name, $0.value) },
-                                uniquingKeysWith: { first, _ in first })
+        let values = Dictionary(
+            items.compactMap { item in item.value.map { (item.name, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         // Declined / errored.
         if let err = values[QueryKey.error], !err.isEmpty {
