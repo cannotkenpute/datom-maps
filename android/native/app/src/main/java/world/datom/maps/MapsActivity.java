@@ -459,7 +459,9 @@ public final class MapsActivity extends Activity {
                 JSONObject state = readState(type, data.toString());
                 runOnUiThread(() -> {
                     if (destroyed) return;
-                    render(state, "search".equals(type) && searchGeneration == generation, centerSelection);
+                    boolean currentSearch = !"search".equals(type) || searchGeneration == generation;
+                    if (!currentSearch) return; // A stale query must not replace newer results.
+                    render(state, "search".equals(type), centerSelection);
                     if (state.has("error") && centerSelection) announceError("Place not found in the offline catalog");
                 });
             } catch (JSONException | RuntimeException | LinkageError e) {
