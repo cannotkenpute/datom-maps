@@ -1,0 +1,141 @@
+diff --git a/chrome/app/chrome_main.cc b/chrome/app/chrome_main.cc
+index 5e9cafac..b828ab9a 100644
+--- a/chrome/app/chrome_main.cc
++++ b/chrome/app/chrome_main.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <stdint.h>
+ 
++#include <cstdlib>
+ #include <iostream>
+ #include <memory>
+ #include <optional>
+@@ -29,6 +30,7 @@
+ #include "chrome/common/chrome_switches.h"
+ #include "content/public/app/content_main.h"
+ #include "content/public/common/content_switches.h"
++#include "services/network/public/cpp/network_switches.h"
+ #include "partition_alloc/buildflags.h"
+ 
+ #if BUILDFLAG(IS_MAC)
+@@ -101,6 +103,30 @@ NO_STACK_PROTECTOR __attribute__((visibility("default"))) int ChromeMain(
+ #error Unknown platform.
+ #endif
+ 
++
++// DATOM_MAPS_BUILD: this Chromium build is pinned to the private DNS server
++// running on sol (68.183.229.229:5353) for the custom datom.maps zone.
++// The pinning has two halves:
++//   1. Static host rules below make datom.maps (and subdomains) resolve to
++//      the address of that zone apex as served by that server.
++//   2. net/dns/dns_config_service_linux.cc overrides the DnsConfig
++//      nameservers to DATOM_DNS_SERVER (same default), so every lookup that
++//      is not statically pinned still goes to the custom DNS server.
++// Override the server with env DATOM_DNS_SERVER=ip:port at runtime.
++static void AppendDatomDnsRules(base::CommandLine* command_line) {
++  std::string rules =
++      "MAP datom.maps 68.183.229.229,"
++      "MAP www.datom.maps 68.183.229.229,"
++      "MAP api.datom.maps 68.183.229.229,"
++      "MAP tiles.datom.maps 68.183.229.229,"
++      "MAP *.datom.maps 68.183.229.229";
++  if (command_line->HasSwitch(network_switches::kHostResolverRules)) {
++    rules += ",";
++    rules += command_line->GetSwitchValueASCII(network_switches::kHostResolverRules);
++  }
++  command_line->AppendSwitchASCII(network_switches::kHostResolverRules, rules);
++}
++
+ #if BUILDFLAG(IS_WIN)
+ DLLEXPORT int __cdecl ChromeMain(
+     HINSTANCE instance,
+@@ -170,6 +196,10 @@ int ChromeMain(int argc, const char** argv) {
+ 
+   base::CommandLine* command_line(base::CommandLine::ForCurrentProcess());
+ 
++  // DATOM_MAPS_BUILD: pin this build's resolver to the datom.maps DNS
++  // server on sol (see AppendDatomDnsRules above).
++  AppendDatomDnsRules(command_line);
++
+   // Capture the unpolluted command line snapshot in the browser process.
+   // This must happen immediately after CommandLine::Init to ensure we capture
+   // the state before any internal programmatic mutations.
+diff --git a/net/dns/dns_config_service_linux.cc b/net/dns/dns_config_service_linux.cc
+index 62a71845..b0746032 100644
+--- a/net/dns/dns_config_service_linux.cc
++++ b/net/dns/dns_config_service_linux.cc
+@@ -12,6 +12,7 @@
+ 
+ #include <map>
+ #include <memory>
++#include <cstdlib>
+ #include <optional>
+ #include <string>
+ #include <type_traits>
+@@ -32,6 +33,7 @@
+ #include "base/sequence_checker.h"
+ #include "base/threading/scoped_blocking_call.h"
+ #include "base/time/time.h"
++#include "net/base/ip_address.h"
+ #include "net/base/ip_endpoint.h"
+ #include "net/dns/dns_config.h"
+ #include "net/dns/nsswitch_reader.h"
+@@ -59,6 +61,36 @@ constexpr base::FilePath::CharType kFilePathResolv[] = _PATH_RESCONF;
+ 
+ constexpr base::FilePath::CharType kFilePathNsswitch[] = _PATH_NSSWITCH_CONF;
+ 
++
++// DATOM_MAPS_BUILD: this Chromium build reads its DNS nameservers from the
++// private DNS server on sol (default 68.183.229.229:5353, the dnsmasq
++// instance that is authoritative for the custom datom.maps zone) instead of
++// from the host's /etc/resolv.conf. Every lookup in this build goes to that
++// custom DNS server only; the rest of the machine is untouched.
++// Override at runtime with DATOM_DNS_SERVER=ip:port; compile out with
++// -DDATOM_DNS_BUILD_DISABLED=1.
++#if !defined(DATOM_DNS_BUILD_DISABLED)
++constexpr char kDatomDnsServerDefault[] = "68.183.229.229:5353";
++
++std::optional<IPEndPoint> DatomDnsServerEndpoint() {
++  const char* env = std::getenv("DATOM_DNS_SERVER");
++  std::string spec = (env && *env) ? env : kDatomDnsServerDefault;
++  size_t colon = spec.rfind(':');
++  std::string ip_str = colon == std::string::npos ? spec : spec.substr(0, colon);
++  int port = 53;
++  if (colon != std::string::npos) {
++    port = std::atoi(spec.c_str() + colon + 1);
++    if (port <= 0 || port > 65535)
++      port = 53;
++  }
++  IPAddress ip;
++  if (!ip.AssignFromIPLiteral(ip_str) || ip.IsZero())
++    return std::nullopt;
++  return IPEndPoint(ip, static_cast<uint16_t>(port));
++}
++#endif
++
++
+ std::optional<DnsConfig> ConvertResStateToDnsConfig(
+     const struct __res_state& res) {
+   std::optional<std::vector<net::IPEndPoint>> nameservers = GetNameservers(res);
+@@ -71,6 +103,21 @@ std::optional<DnsConfig> ConvertResStateToDnsConfig(
+   // Expected to be validated by GetNameservers()
+   DCHECK(res.options & RES_INIT);
+ 
++  // DATOM_MAPS_BUILD: pin every lookup to the custom datom.maps DNS server
++  // on sol. Ignore the OS resolver config (nameservers/search/options).
++#if !defined(DATOM_DNS_BUILD_DISABLED)
++  if (std::optional<IPEndPoint> datom_server = DatomDnsServerEndpoint()) {
++    dns_config.nameservers.clear();
++    dns_config.nameservers.push_back(*datom_server);
++    dns_config.search.clear();
++    dns_config.ndots = 1;
++    dns_config.attempts = 2;
++    dns_config.fallback_period = base::Seconds(1);
++    dns_config.unhandled_options = false;
++    return dns_config;
++  }
++#endif
++
+   dns_config.nameservers = std::move(nameservers.value());
+   dns_config.search.clear();
+   for (const char* search : base::span(res.dnsrch).first<MAXDNSRCH>()) {
