@@ -314,6 +314,55 @@
    "place:overture:ec6714f1-c8d6-4fd4-9df5-2054bbecc91c"
    "place:overture:d4b9ab84-3cec-4b49-8516-d886de97b58e"])
 
+(deftest category-results-match-web-name-ordering
+  ;; Captured from the reference web's `name.localeCompare(name)` over each
+  ;; category independently. Unlike comparing category results against the
+  ;; first 80 global results, these fixtures prove the category's actual prefix.
+  (is (= 0 (core/start places-path search-path)))
+  (let [expected {"Arts & Entertainment" ["place:overture:dadab5f3-b384-42ff-b77e-b279e4fd5c32"
+                                           "place:overture:2d91fdeb-82fb-42bd-9e7e-c1b25ecf09ed"
+                                           "place:osm:node7204177389"]
+                  "Beauty & Personal Care" ["place:overture:16adc90d-ef85-494d-9230-ff6954ac941b"
+                                            "place:overture:d80672aa-6ccc-4f11-965b-903abd18e923"
+                                            "place:overture:ea9f812c-3e6e-405f-b797-01cce5d61f97"]
+                  "Community & Government" ["place:overture:725c2a7a-acc3-4ba9-a22b-cc02da26da9f"
+                                             "place:overture:494e7fb7-65bc-4c3f-94ff-485f8d59b760"
+                                             "place:overture:fcb74912-40b0-41b4-902c-4a0d01b4691e"]
+                  "Education" ["place:overture:717a0b57-d31d-4c8c-80a2-33ae570e6c49"
+                               "place:overture:3dbcaa6d-4afe-4425-9ea4-70c265d8c613"
+                               "place:overture:a916184c-1bf8-4861-8779-8f3f92c542f4"]
+                  "Food & Drink" ["place:overture:586d7752-c74e-4bc9-a142-6ae583db6b59"
+                                   "place:overture:210245d8-af20-42ba-a2a0-4d5c43656ee3"
+                                   "place:overture:e9032a8b-aab5-44a7-99f3-8e746aac0cff"]
+                  "Groceries & Markets" ["place:overture:ced38a74-7d71-4d55-8b32-e93bbc8596df"
+                                          "place:overture:abc089a9-2fff-4d7b-9b0d-72854582446d"
+                                          "place:osm:node6964126498"]
+                  "Health & Wellness" ["place:osm:node6899186380"
+                                       "place:overture:01289708-4440-4c2d-b681-1054fd3e8b8e"
+                                       "place:overture:336aa7a0-df86-44d8-bd8b-fcd9f92788bb"]
+                  "Hotels & Lodging" ["place:osm:way346886795"
+                                      "place:overture:fa7a28db-4c00-41a3-8d6e-09459345a628"
+                                      "place:osm:way345167224"]
+                  "Other" ["place:overture:e684f6fc-fdb8-45bc-a7b6-febaec7954b6"
+                           "place:overture:260796f9-2d32-4693-b1d8-62717680a00d"
+                           "place:overture:e035d99d-8c31-4ff5-9b5f-fc5dff6ec6b9"]
+                  "Parks & Recreation" ["place:overture:e6881b3c-9375-4a8c-8f81-d237df12a7ad"
+                                        "place:overture:fe1aea23-e3ab-467a-a562-ed88eba70ff8"
+                                        "place:overture:fdbb6246-83d9-46b0-b856-a5888bbdaadc"]
+                  "Professional & Business Services" ["place:overture:3cf96b19-851e-40a2-907d-eea1bf105f65"
+                                                      "place:overture:ec6714f1-c8d6-4fd4-9df5-2054bbecc91c"
+                                                      "place:overture:4c8ae3de-fafa-403e-8e48-62156391c528"]
+                  "Shopping" ["place:overture:a0b9e846-5ce6-4b9e-8217-7e7cdb13b9cc"
+                              "place:overture:d4b9ab84-3cec-4b49-8516-d886de97b58e"
+                              "place:overture:4f448ce4-b8ed-446f-8f1e-f40f00fd903f"]
+                  "Travel & Transport" ["place:osm:node1590298736"
+                                        "place:overture:e56b7ffb-6484-4508-9d8b-3226f4f553ac"
+                                        "place:overture:8da97930-a688-4189-904d-40991a5410b6"]}]
+    (doseq [[group expected-ids] expected]
+      (is (= expected-ids
+             (vec (take 3 (ids (:results (event "category" {:group group}))))))
+          (str group " begins in web localeCompare order")))))
+
 (deftest search-results-match-web-name-ordering
   (is (= 0 (core/start places-path search-path)))
   (let [results (:results (event "start" {}))
