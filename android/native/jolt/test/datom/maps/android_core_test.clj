@@ -397,7 +397,23 @@
     (doseq [group (:categories (event "start" {}))]
       (let [filtered-ids (ids (:results (event "category" {:group group})))
             positions (filterv #(<= 0 %) (mapv #(.indexOf all-ids %) filtered-ids))]
-        (is (= positions (vec (sort positions))) (str group " preserves global ordering"))))))
+        (is (= positions (vec (sort positions))) (str group " preserves global ordering")))))
+  ;; Search + category is a distinct web interaction path. These are the
+  ;; captured first eight `tea` results; filtering to Food & Drink must retain
+  ;; their relative web localeCompare order (the category may add other matches).
+  (let [_ (event "search" {:query "tea"})
+        food-tea (event "category" {:group "Food & Drink"})
+        expected ["place:overture:2833273e-7c56-46b1-a9ee-0e2c75a9296c"
+                  "place:osm:node8591448485"
+                  "place:osm:node7170228685"
+                  "place:overture:6d46d81c-db7b-4491-8640-6f9c8e847f89"
+                  "place:overture:5a8c9c5a-e10f-4d21-8ed4-d289acc2c30a"
+                  "place:overture:a4914b75-eb90-4260-b65e-da41da6bf989"
+                  "place:overture:11f9f64b-981f-47b0-b77e-cbb8b131f94b"]
+        ids-in-category (set (ids (:results food-tea)))
+        actual (filterv ids-in-category expected)]
+    (is (= "tea" (:query food-tea)) "category filter retains the active query")
+    (is (= expected actual) "filtered tea results preserve web name ordering")))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
