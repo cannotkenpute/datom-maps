@@ -323,6 +323,20 @@
   ;; flow, then verify tab navigation, share, and dismiss retain/clear the same
   ;; state the Android renderer consumes.
   (is (= 0 (core/start places-path search-path)))
+  ;; MapsActivity requires this stable response shape before rendering each event.
+  ;; Keep categories/results/pins/clusters present even when selection is nil.
+  (doseq [type ["start" "search" "category" "viewport" "nav" "dismiss"]
+          :let [args (case type
+                       "search" {:query "Sang Kee"}
+                       "category" {:group "Food & Drink"}
+                       "viewport" {:south 39.94 :west -75.17 :north 39.97 :east -75.14}
+                       "nav" {:tab "you"}
+                       {})
+                state (event type args)]]
+    (is (vector? (:categories state)) (str type " categories"))
+    (is (vector? (:results state)) (str type " results"))
+    (is (vector? (:pins state)) (str type " pins"))
+    (is (vector? (:clusters state)) (str type " clusters")))
   (let [searched (event "search" {:query "Sang Kee"})
         filtered (event "category" {:group "Food & Drink"})
         visible (event "viewport" {:south 39.94 :west -75.17
