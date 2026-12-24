@@ -417,7 +417,18 @@
       (is (= positions (vec (sort positions)))
           "combined query and category preserve web name ordering")
       (is (= expected (vec (take (count expected) food-tea-ids)))
-          "combined query and category begins with the captured web prefix"))))
+          "combined query and category begins with the captured web prefix")
+      ;; Applying every category after a search must retain the query's global
+      ;; order, not reorder matches within the filtered result set.
+      (let [tea-ids (ids (:results (event "category" {:group ""})))]
+        (doseq [group (:categories (event "start" {}))]
+          (let [filtered (event "category" {:group group})
+                filtered-ids (ids (:results filtered))
+                positions (mapv #(.indexOf tea-ids %) filtered-ids)]
+            (is (= "tea" (:query filtered)) (str group " retains active search"))
+            (is (every? #(<= 0 %) positions) (str group " results belong to search"))
+            (is (= positions (vec (sort positions)))
+                (str group " preserves searched web order"))))))))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
