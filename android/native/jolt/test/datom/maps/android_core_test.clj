@@ -409,11 +409,13 @@
                   "place:overture:6d46d81c-db7b-4491-8640-6f9c8e847f89"
                   "place:overture:5a8c9c5a-e10f-4d21-8ed4-d289acc2c30a"
                   "place:overture:a4914b75-eb90-4260-b65e-da41da6bf989"
-                  "place:overture:11f9f64b-981f-47b0-b77e-cbb8b131f94b"]
-        ids-in-category (set (ids (:results food-tea)))
-        actual (filterv ids-in-category expected)]
-    (is (= "tea" (:query food-tea)) "category filter retains the active query")
-    (is (= expected actual) "filtered tea results preserve web name ordering")))
+                  "place:overture:11f9f64b-981f-47b0-b77e-cbb8b131f94b"]]
+    (let [food-tea-ids (ids (:results food-tea))
+          positions (mapv #(.indexOf food-tea-ids %) expected)]
+      (is (= "tea" (:query food-tea)) "category filter retains the active query")
+      (is (every? #(<= 0 %) positions) "all captured food tea results remain present")
+      (is (= positions (vec (sort positions)))
+          "combined query and category preserve web name ordering"))))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
