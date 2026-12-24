@@ -363,6 +363,18 @@
              (vec (take 3 (ids (:results (event "category" {:group group}))))))
           (str group " begins in web localeCompare order")))))
 
+(deftest category-chip-order-matches-web-reference
+  ;; The web uses the five curated groups first, then remaining groups in
+  ;; localeCompare order. Pin the complete visible category sequence, not only
+  ;; per-category result order, so chip ordering cannot drift unnoticed.
+  (is (= 0 (core/start places-path search-path)))
+  (is (= ["Food & Drink" "Shopping" "Groceries & Markets"
+          "Health & Wellness" "Travel & Transport"
+          "Arts & Entertainment" "Beauty & Personal Care"
+          "Community & Government" "Education" "Hotels & Lodging"
+          "Other" "Parks & Recreation" "Professional & Business Services"]
+         (:categories (event "start" {})))))
+
 (deftest search-results-match-web-name-ordering
   (is (= 0 (core/start places-path search-path)))
   (let [results (:results (event "start" {}))
