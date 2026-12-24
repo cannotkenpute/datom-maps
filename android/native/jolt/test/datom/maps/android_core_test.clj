@@ -347,6 +347,10 @@
     (is (= (:results filtered) (:results visible)))
     (is (some #(= sang-kee (:id %)) (:pins visible)))
     (is (= sang-kee (get-in selected [:selected :id])))
+    ;; The native renderer draws the selected place as a highlighted pin. Keep
+    ;; it in the viewport pin response; Java suppresses its ordinary marker and
+    ;; re-adds it with selected=true, rather than losing it during selection.
+    (is (some #(= sang-kee (:id %)) (:pins selected)))
     (is (= (:query searched) (:query selected)))
     (is (= (:category filtered) (:category selected)))
     (let [you (event "nav" {:tab "you"})
