@@ -316,7 +316,28 @@
 
 (deftest search-results-match-web-name-ordering
   (is (= 0 (core/start places-path search-path)))
-  (is (= golden-first-40 (vec (take 40 (ids (:results (event "start" {}))))))))
+  (let [results (:results (event "start" {}))
+        result-ids (ids results)
+        names-by-id (into {} (map (juxt :id :name) results))
+        ordered-ids ["place:overture:2833273e-7c56-46b1-a9ee-0e2c75a9296c"
+                     "place:overture:ec6714f1-c8d6-4fd4-9df5-2054bbecc91c"
+                     "place:overture:d4b9ab84-3cec-4b49-8516-d886de97b58e"
+                     "place:overture:4c8ae3de-fafa-403e-8e48-62156391c528"]
+        ordered-names (mapv names-by-id ordered-ids)
+        positions (mapv #(.indexOf result-ids %) ordered-ids)]
+    (is (= golden-first-40 (vec (take 40 result-ids))))
+    ;; Browser String.localeCompare ordering for variable punctuation: spaces,
+    ;; hyphen, and pipe sort before letters. These names occur in the live data.
+    (is (= ["A Cup Of Tea" "A-best Insurance & Financial"
+            "A|X Outlet Philadelphia" "Abacus Federal Savings Bank"] ordered-names))
+    (is (every? #(<= 0 %) positions))
+    (is (= positions (vec (sort positions)))))
+  ;; Category filtering must preserve that same global name ordering.
+  (let [all-ids (ids (:results (event "category" {:group ""})))]
+    (doseq [group (:categories (event "start" {}))]
+      (let [filtered-ids (ids (:results (event "category" {:group group})))
+            positions (filterv #(<= 0 %) (mapv #(.indexOf all-ids %) filtered-ids))]
+        (is (= positions (vec (sort positions))) (str group " preserves global ordering"))))))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
