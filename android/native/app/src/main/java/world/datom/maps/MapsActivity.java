@@ -764,6 +764,7 @@ public final class MapsActivity extends Activity {
         TextView note = label(you ? "Profile and wallet are not available in this build."
                 : "Contributions are not available in this build.", 15, MUTED, false);
         note.setPadding(0, dp(12), 0, 0);
+        note.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         panel.addView(note);
     }
 
