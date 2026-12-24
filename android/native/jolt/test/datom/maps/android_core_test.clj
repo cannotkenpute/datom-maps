@@ -380,7 +380,18 @@
     (is (= ["A Cup Of Tea" "A-best Insurance & Financial"
             "A|X Outlet Philadelphia" "Abacus Federal Savings Bank"] ordered-names))
     (is (every? #(<= 0 %) positions))
-    (is (= positions (vec (sort positions)))))
+    (is (= positions (vec (sort positions))))
+    ;; Reference order captured from the web's indexed `tea` matches sorted by
+    ;; name.localeCompare; this checks a filtered query, not only the global list.
+    (is (= ["place:overture:2833273e-7c56-46b1-a9ee-0e2c75a9296c"
+            "place:osm:node8591448485"
+            "place:osm:node7170228685"
+            "place:osm:node12348319203"
+            "place:overture:6d46d81c-db7b-4491-8640-6f9c8e847f89"
+            "place:overture:5a8c9c5a-e10f-4d21-8ed4-d289acc2c30a"
+            "place:overture:a4914b75-eb90-4260-b65e-da41da6bf989"
+            "place:overture:11f9f64b-981f-47b0-b77e-cbb8b131f94b"]
+           (vec (take 8 (ids (:results (event "search" {"query" "tea"}))))))))
   ;; Category filtering must preserve that same global name ordering.
   (let [all-ids (ids (:results (event "category" {:group ""})))]
     (doseq [group (:categories (event "start" {}))]
