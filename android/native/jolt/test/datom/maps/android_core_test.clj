@@ -318,6 +318,37 @@
   (is (= 0 (core/start places-path search-path)))
   (is (= golden-first-40 (vec (take 40 (ids (:results (event "start" {}))))))))
 
+(deftest explore-interaction-sequence-keeps-rendered-state-in-sync
+  ;; Model the native adapter's search -> category -> viewport -> result selection
+  ;; flow, then verify tab navigation, share, and dismiss retain/clear the same
+  ;; state the Android renderer consumes.
+  (is (= 0 (core/start places-path search-path)))
+  (let [searched (event "search" {:query "Sang Kee"})
+        filtered (event "category" {:group "Food & Drink"})
+        visible (event "viewport" {:south 39.94 :west -75.17
+                                    :north 39.97 :east -75.14})
+        selected (event "select" {:id sang-kee})]
+    (is (some #(= sang-kee (:id %)) (:results searched)))
+    (is (= "Food & Drink" (:category filtered)))
+    (is (= (:results filtered) (:results visible)))
+    (is (some #(= sang-kee (:id %)) (:pins visible)))
+    (is (= sang-kee (get-in selected [:selected :id])))
+    (is (= (:query searched) (:query selected)))
+    (is (= (:category filtered) (:category selected)))
+    (let [you (event "nav" {:tab "you"})
+          explore (event "nav" {:tab "explore"})
+          shared (event "share" {:id sang-kee})
+          dismissed (event "dismiss" {})]
+      (is (= "you" (:tab you)))
+      (is (= sang-kee (get-in you [:selected :id])))
+      (is (= "explore" (:tab explore)))
+      (is (= sang-kee (get-in explore [:selected :id])))
+      (is (= "/maps/mobile/place%3Aosm%3Anode1702834404" (:share shared)))
+      (is (= sang-kee (get-in shared [:selected :id])))
+      (is (nil? (:selected dismissed)))
+      (is (= (:query selected) (:query dismissed)))
+      (is (= (:category selected) (:category dismissed))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))

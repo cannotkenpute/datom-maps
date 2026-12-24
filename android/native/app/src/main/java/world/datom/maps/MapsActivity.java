@@ -580,6 +580,7 @@ public final class MapsActivity extends Activity {
                 Button chip = button(group, 14, active ? BLUE : INK, active ? SOFT : PAPER, 23, active ? 0 : LINE);
                 chip.setTag(group);
                 chip.setSelected(active);
+                chip.setContentDescription(group + (active ? ", selected" : ""));
                 chip.setElevation(dp(2));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(WRAP, dp(44));
                 lp.rightMargin = dp(6);
@@ -599,6 +600,7 @@ public final class MapsActivity extends Activity {
                 Button chip = (Button) child;
                 boolean active = selected.equals(chip.getTag());
                 chip.setSelected(active);
+                chip.setContentDescription(String.valueOf(chip.getTag()) + (active ? ", selected" : ""));
                 chip.setTextColor(active ? BLUE : INK);
                 chip.setBackground(ripple(active ? SOFT : PAPER, 23, active ? 0 : LINE));
             }
