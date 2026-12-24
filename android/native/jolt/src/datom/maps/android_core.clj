@@ -133,8 +133,14 @@
              (group-by (fn [p]
                          (let [lon (get p "lon")
                                lon (if (and wrap-longitude? (< lon min-lon)) (+ lon 360) lon)]
+                           ;; For a wrapped viewport, put the antimeridian in
+                           ;; the middle of a longitude cell rather than on a
+                           ;; cell boundary. Nearby pins on either side of 180°
+                           ;; then remain one cluster instead of splitting.
                            [(int (Math/floor (/ (- (get p "lat") min-lat) cell)))
-                            (int (Math/floor (/ (- lon min-lon) cell)))])))
+                            (int (Math/floor (/ (+ (- lon min-lon)
+                                                  (if wrap-longitude? (/ cell 2) 0))
+                                               cell)))])))
              vals
              (keep (fn [members]
                      (when (< 1 (count members))
