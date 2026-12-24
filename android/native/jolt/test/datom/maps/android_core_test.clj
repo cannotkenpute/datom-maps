@@ -418,6 +418,8 @@
           "combined query and category preserve web name ordering")
       (is (= expected (vec (take (count expected) food-tea-ids)))
           "combined query and category begins with the captured web prefix")
+      (is (< (count expected) (count food-tea-ids))
+          "captured prefix is not the complete filtered result")
       ;; Applying every category after a search must retain the query's global
       ;; order, not reorder matches within the filtered result set.
       (let [tea-ids (ids (:results (event "category" {:group ""})))]
