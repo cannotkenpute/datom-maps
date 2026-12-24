@@ -738,6 +738,7 @@ public final class MapsActivity extends Activity {
             LinearLayout item = (LinearLayout) nav.getChildAt(i);
             boolean selected = TABS[i].equals(visibleTab);
             item.setSelected(selected);
+            item.setContentDescription(TAB_LABELS[i] + (selected ? ", selected" : ""));
             TextView glyph = (TextView) item.getChildAt(0);
             glyph.setBackground(shape(selected ? SOFT : PAPER, 18, 0));
             if (glyph.getCompoundDrawables()[1] != null) {
