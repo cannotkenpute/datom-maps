@@ -415,7 +415,9 @@
       (is (= "tea" (:query food-tea)) "category filter retains the active query")
       (is (every? #(<= 0 %) positions) "all captured food tea results remain present")
       (is (= positions (vec (sort positions)))
-          "combined query and category preserve web name ordering"))))
+          "combined query and category preserve web name ordering")
+      (is (= expected (vec (take (count expected) food-tea-ids)))
+          "combined query and category begins with the captured web prefix"))))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
