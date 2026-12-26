@@ -445,17 +445,18 @@
                 (str group " preserves searched web order"))))))))
 
 (deftest category-filter-results-are-exact-search-subsequences
-  ;; A short query stays below the result cap, letting this assert exact set
-  ;; membership and order for every category, not merely monotonic positions.
-  (is (= 0 (core/start places-path search-path)))
-  (event "search" {:query "Sang Kee"})
-  (let [all-results (:results (event "category" {:group ""}))]
-    (is (< (count all-results) 80) "fixture stays below the native result cap")
-    (doseq [group (:categories (event "start" {}))]
-      (let [expected (ids (filterv #(= group (:category_group %)) all-results))
-            actual (ids (:results (event "category" {:group group})))]
-        (is (= expected actual)
-            (str group " is the exact ordered category subset of the search"))))))
+  ;; Keep each query below the result cap so this checks exact membership and
+  ;; order for every category, not merely monotonic positions in a truncated list.
+  (doseq [query ["Sang Kee" "noodle" "bakery"]]
+    (is (= 0 (core/start places-path search-path)))
+    (event "search" {:query query})
+    (let [all-results (:results (event "category" {:group ""}))]
+      (is (< (count all-results) 80) (str query " stays below the native result cap"))
+      (doseq [group (:categories (event "start" {}))]
+        (let [expected (ids (filterv #(= group (:category_group %)) all-results))
+              actual (ids (:results (event "category" {:group group})))]
+          (is (= expected actual)
+              (str query ": " group " is the exact ordered category subset")))))))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
