@@ -798,6 +798,21 @@
         (is (= expected (:categories state))
             (str type " keeps the exact web-reference category chip order"))))))
 
+(deftest duplicate-name-ties-preserve-catalog-order
+  ;; Both the web's stable name sort and the native name-key sort must leave
+  ;; equal-name records in source catalog order; IDs are the tie-break observed
+  ;; in the source data, not an independently invented secondary ordering.
+  (is (= 0 (core/start places-path search-path)))
+  (let [results (:results (event "start" {}))
+        duplicate-ids ["place:overture:ced38a74-7d71-4d55-8b32-e93bbc8596df"
+                       "place:overture:abc089a9-2fff-4d7b-9b0d-72854582446d"
+                       "place:osm:node6964126498"]
+        positions (mapv #(.indexOf (ids results) %) duplicate-ids)]
+    (is (= 3 (count (filter #(= "7-Eleven" (:name %)) results))))
+    (is (every? #(<= 0 %) positions))
+    (is (= positions (vec (sort positions)))
+        "equal-name records retain catalog order in the capped results")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
