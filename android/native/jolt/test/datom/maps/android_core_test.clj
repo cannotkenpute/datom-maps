@@ -375,6 +375,22 @@
           "Other" "Parks & Recreation" "Professional & Business Services"]
          (:categories (event "start" {})))))
 
+(deftest category-filtering-preserves-search-name-order
+  ;; For narrow queries, every matching place fits in the result window. Each
+  ;; category result must therefore be an ordered subsequence of the same
+  ;; query's unfiltered web-ordered results, including for query-specific ties.
+  (doseq [q ["tea" "bank" "hotel"]]
+    (is (= 0 (core/start places-path search-path)))
+    (let [all-results (:results (event "search" {:query q}))
+          all-ids (ids all-results)]
+      (is (< (count all-results) 80) (str q " fixture stays below result cap"))
+      (doseq [group (:categories (event "start" {}))]
+        (let [filtered-ids (ids (:results (event "category" {:group group})))
+              positions (mapv #(.indexOf all-ids %) filtered-ids)]
+          (is (every? #(<= 0 %) positions) (str q " / " group " is in query results"))
+          (is (= positions (vec (sort positions)))
+              (str q " / " group " preserves global localeCompare order")))))))
+
 (deftest search-results-match-web-name-ordering
   (is (= 0 (core/start places-path search-path)))
   (let [results (:results (event "start" {}))
