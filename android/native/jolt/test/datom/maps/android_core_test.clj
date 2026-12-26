@@ -524,6 +524,21 @@
     (is (= searched (ids (:results (event "category" {:group ""}))))
         "clearing category restores the unchanged tea ordering")))
 
+(deftest searched-category-cycling-preserves-query-order
+  ;; Switching chips repeatedly must derive each view from the same ordered
+  ;; search set, rather than from a prior category's truncated result list.
+  (is (= 0 (core/start places-path search-path)))
+  (doseq [query ["tea" "bakery"]]
+    (event "search" {:query query})
+    (let [all-results (:results (event "category" {:group ""}))
+          all-ids (ids all-results)]
+      (doseq [group (:categories (event "start" {}))]
+        (let [expected (ids (filterv #(= group (:category_group %)) all-results))]
+          (is (= expected (ids (:results (event "category" {:group group}))))
+              (str query ": selecting " group " matches the ordered search subset"))))
+      (is (= all-ids (ids (:results (event "category" {:group ""}))))
+          (str query ": clearing category restores original search order")))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
