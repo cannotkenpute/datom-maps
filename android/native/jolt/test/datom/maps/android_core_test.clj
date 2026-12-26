@@ -559,6 +559,25 @@
       (is (= all-ids (ids (:results (event "category" {:group ""}))))
           (str query ": clearing category restores original search order")))))
 
+(deftest category-cap-is-applied-after-category-filtering
+  ;; A category view gets its own first-80 window. It must not be limited to
+  ;; entries that happened to fit inside the unfiltered global first-80 window.
+  (is (= 0 (core/start places-path search-path)))
+  (let [global-ids (set (ids (:results (event "start" {}))))
+        category-results (mapv (fn [group]
+                                [group (:results (event "category" {:group group}))])
+                              (:categories (event "start" {})))
+        category-only (for [[_ results] category-results
+                            place results
+                            :when (not (contains? global-ids (:id place)))]
+                        (:id place))]
+    (is (some? (first category-only))
+        "at least one category's own ordered window extends beyond global first 80")
+    (doseq [[group results] category-results]
+      (is (<= (count results) 80) (str group " respects the result cap"))
+      (is (every? #(= group (:category_group %)) results)
+          (str group " contains only matching results")))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
