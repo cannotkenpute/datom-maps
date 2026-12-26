@@ -597,6 +597,22 @@
                   (:results (event "category" {:group group})))
           (str group " keeps the searched cap category-pure")))))
 
+(deftest searched-results-order-survives-non-search-state-transitions
+  ;; The web derives search results independently of navigation, viewport, and
+  ;; selection. Keep the full capped order stable through those UI-only events.
+  (is (= 0 (core/start places-path search-path)))
+  (let [baseline (ids (:results (event "search" {"query" "e"})))]
+    (is (= 80 (count baseline)) "broad search exercises the global result cap")
+    (event "nav" {"tab" "you"})
+    (event "viewport" {"south" 39.94 "west" -75.18
+                        "north" 39.98 "east" -75.13})
+    (event "select" {"id" sang-kee})
+    (is (= baseline (ids (:results (event "start" {}))))
+        "navigation, viewport, and selection do not reorder broad results")
+    (event "nav" {"tab" "explore"})
+    (is (= baseline (ids (:results (event "start" {}))))
+        "returning to Explore preserves the exact capped ordering")))
+
 (deftest category-cap-is-applied-after-category-filtering
   ;; A category view gets its own first-80 window. It must not be limited to
   ;; entries that happened to fit inside the unfiltered global first-80 window.
