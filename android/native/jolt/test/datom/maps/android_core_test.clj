@@ -492,6 +492,25 @@
           (is (= expected actual)
               (str query ": " group " preserves exact search ordering")))))))
 
+(deftest repeated-token-search-results-preserve-baseline-order
+  ;; Repeated terms may narrow matches, but any surviving results must remain
+  ;; in the same web-name order as the original indexed query.
+  (doseq [query ["tea" "coffee" "pizza" "noodle"]]
+    (is (= 0 (core/start places-path search-path)))
+    (event "search" {:query query})
+    (let [baseline (ids (:results (event "category" {:group ""})))]
+      (is (seq baseline) (str query " exercises non-empty indexed results"))
+      (event "search" {:query (str query " " query)})
+      (let [repeated (event "category" {:group ""})
+            repeated-ids (ids (:results repeated))
+            positions (mapv #(.indexOf baseline %) repeated-ids)]
+        (is (every? #(<= 0 %) positions)
+            (str (pr-str query) " repeated-term matches belong to the baseline"))
+        (is (= positions (vec (sort positions)))
+            (str (pr-str query) " repeated-term matches preserve baseline order"))
+        (is (= (str query " " query) (:query repeated))
+            "the query text remains unchanged through category filtering")))))
+
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
   ;; flow, then verify tab navigation, share, and dismiss retain/clear the same
