@@ -532,7 +532,8 @@
   (event "search" {:query "tea"})
   (let [plain (event "category" {:group ""})
         plain-ids (ids (:results plain))]
-    (doseq [variant ["  TÉA  " "\u00A0TÉA\u00A0" "\uFEFFTEA\uFEFF"]]
+    (doseq [variant ["  TÉA  " "\u00A0TÉA\u00A0" "\uFEFFTEA\uFEFF"
+                     "\u202FTEA\u202F" "\u2007TEA\u2007"]]
       (event "search" {:query variant})
       (let [normalized (event "category" {:group ""})]
         (is (= plain-ids (ids (:results normalized)))
