@@ -695,6 +695,20 @@
     (is (= tea (search "  tea  ")))
     (is (= (search "tea bank") (search "bank tea")))))
 
+(deftest category-subsets-preserve-search-name-order-for-savings
+  ;; The savings fixture spans multiple records; each category must be an exact
+  ;; ordered subset of the same nonempty, capped search result.
+  (is (= 0 (core/start places-path search-path)))
+  (let [results (:results (event "search" {"query" "savings"}))
+        ids-all (ids results)]
+    (is (seq results) "savings matches real catalog entries")
+    (is (< (count results) 80) "fixture stays below the native result cap")
+    (doseq [group (:categories (event "start" {}))]
+      (let [expected (ids (filterv #(= group (:category_group %)) results))
+            actual (ids (:results (event "category" {"group" group})))]
+        (is (= expected actual)
+            (str group " preserves exact savings search ordering"))))))
+
 (deftest broad-search-first-10-matches-web-locale-order
   ;; Captured from the web search-index matches for "e", sorted with
   ;; name.localeCompare before the native 80-result cap is applied.
