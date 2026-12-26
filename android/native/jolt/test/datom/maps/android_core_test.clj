@@ -626,6 +626,24 @@
         (is (= expected (vec (take (count expected) actual)))
             (str group " preserves global ordered matches before its own cap"))))))
 
+(deftest broad-search-first-10-matches-web-locale-order
+  ;; Captured from the web search-index matches for "e", sorted with
+  ;; name.localeCompare before the native 80-result cap is applied.
+  (is (= 0 (core/start places-path search-path)))
+  (let [results (:results (event "search" {:query "e"}))]
+    (is (= 80 (count results)))
+    (is (= ["place:osm:node1590298736"
+            "place:overture:e56b7ffb-6484-4508-9d8b-3226f4f553ac"
+            "place:overture:725c2a7a-acc3-4ba9-a22b-cc02da26da9f"
+            "place:overture:8da97930-a688-4189-904d-40991a5410b6"
+            "place:overture:e6881b3c-9375-4a8c-8f81-d237df12a7ad"
+            "place:osm:node1590298756"
+            "place:overture:6c1fa96a-a29d-4aa2-b7b0-7b36ae905dd2"
+            "place:osm:node1590298770"
+            "place:osm:node12271671219"
+            "place:overture:dadab5f3-b384-42ff-b77e-b279e4fd5c32"]
+           (ids (take 10 results))))))
+
 (deftest category-cap-is-applied-after-category-filtering
   ;; A category view gets its own first-80 window. It must not be limited to
   ;; entries that happened to fit inside the unfiltered global first-80 window.
