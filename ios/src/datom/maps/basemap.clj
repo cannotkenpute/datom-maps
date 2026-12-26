@@ -19,7 +19,9 @@
   (timeout, dropped connection), a server error (5xx), or a rate-limit (429).
   Client errors (other 4xx) are permanent and must not be retried."
   [status error?]
-  (boolean (or error? (and status (or (<= 500 status 599) (= 429 status))))))
+  (boolean (if status
+             (or (<= 500 status 599) (= 429 status))
+             error?)))
 
 (defn retry-delay-ms
   "Exponential backoff starting at :tile-retry-base-delay-ms, doubling each

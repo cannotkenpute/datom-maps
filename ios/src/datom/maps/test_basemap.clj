@@ -20,6 +20,9 @@
     (assert (true? (basemap/retryable-failure? 429 false)))         ; rate limit
     (assert (true? (basemap/retryable-failure? 503 false)))         ; server error
     (assert (false? (basemap/retryable-failure? 404 false)))        ; permanent
+    (assert (false? (basemap/retryable-failure? 404 true)))         ; HTTP response overrides transport flag
+    (assert (true? (basemap/retryable-failure? 429 true)))          ; transient response
+    (assert (true? (basemap/retryable-failure? 500 true)))          ; transient response
     (assert (false? (basemap/retryable-failure? 400 false)))        ; permanent
     (assert (false? (basemap/retryable-failure? nil false)))        ; unknown -> no retry
     ;; Backoff: 250, 500, clamped at 2000.
@@ -32,6 +35,9 @@
     ;; Policy: retries bounded by :tile-retry-count; permanent failures never retried.
     (assert (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 503 false)))
     (assert (= {:retry? true :delay-ms 500} (basemap/tile-retry-policy config 2 nil true)))
+    (assert (nil? (basemap/tile-retry-policy config 1 404 true))) ; status is authoritative
+    (assert (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 429 true)))
+    (assert (= {:retry? true :delay-ms 250} (basemap/tile-retry-policy config 1 500 true)))
     (assert (nil? (basemap/tile-retry-policy config 3 503 false)))  ; exceeded count
     (assert (nil? (basemap/tile-retry-policy config 1 404 false)))  ; permanent 4xx
     (assert (nil? (basemap/tile-retry-policy config 0 503 false)))  ; non-positive attempt
