@@ -481,12 +481,13 @@
   ;; Exercise distinct indexed token families, not only the existing tea/noodle/
   ;; bakery fixtures. Every category view must be the exact ordered subsequence
   ;; of its uncategorized search when the result set is below the cap.
-  (doseq [query ["coffee" "clinic"]]
+  (doseq [query ["coffee" "clinic" "school"]]
     (is (= 0 (core/start places-path search-path)))
     (let [all-results (:results (event "search" {:query query}))]
+      (is (seq all-results) (str query " exercises indexed search results"))
       (is (< (count all-results) 80) (str query " remains below the cap"))
       (doseq [group (:categories (event "start" {}))]
-        (let [expected (ids (filterv #(= group (:category_group %) ) all-results))
+        (let [expected (ids (filterv #(= group (:category_group %)) all-results))
               actual (ids (:results (event "category" {:group group})))]
           (is (= expected actual)
               (str query ": " group " preserves exact search ordering")))))))
