@@ -640,6 +640,26 @@
       (is (= (ids expected) (ids (:results (event "category" {:group group}))))
           (str group " retains its independent ordered first-80 window")))))
 
+(deftest category-chip-order-survives-search-and-navigation-transitions
+  ;; Chip order is catalog-derived, not dependent on the current result window,
+  ;; query, or active tab. Keep the exact web-reference sequence through UI events.
+  (is (= 0 (core/start places-path search-path)))
+  (let [expected ["Food & Drink" "Shopping" "Groceries & Markets"
+                  "Health & Wellness" "Travel & Transport"
+                  "Arts & Entertainment" "Beauty & Personal Care"
+                  "Community & Government" "Education" "Hotels & Lodging"
+                  "Other" "Parks & Recreation" "Professional & Business Services"]]
+    (doseq [[type args] [["search" {"query" "tea"}]
+                         ["category" {"group" "Food & Drink"}]
+                         ["nav" {"tab" "you"}]
+                         ["nav" {"tab" "contribute"}]
+                         ["nav" {"tab" "explore"}]
+                         ["search" {"query" "e"}]
+                         ["category" {"group" ""}]]]
+      (let [state (event type args)]
+        (is (= expected (:categories state))
+            (str type " keeps the exact web-reference category chip order"))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
