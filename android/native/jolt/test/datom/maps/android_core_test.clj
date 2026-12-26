@@ -525,6 +525,23 @@
     (is (= searched (ids (:results (event "category" {:group ""}))))
         "clearing category restores the unchanged tea ordering")))
 
+(deftest normalized-query-variants-keep-identical-result-order
+  ;; Browser search trims, lowercases, and folds accents. Those equivalent
+  ;; inputs must retain the same ordered results and category subsets.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {:query "tea"})
+  (let [plain (event "category" {:group ""})
+        plain-ids (ids (:results plain))]
+    (event "search" {:query "  TÉA  "})
+    (let [accented (event "category" {:group ""})]
+      (is (= plain-ids (ids (:results accented)))
+          "trimmed, case-folded, accent-folded query keeps exact result order")
+      (doseq [group (:categories (event "start" {}))]
+        (let [plain-subset (ids (filterv #(= group (:category_group %)) (:results plain)))
+              accented-subset (ids (:results (event "category" {:group group})))]
+          (is (= plain-subset accented-subset)
+              (str group " keeps exact order for normalized query variants")))))))
+
 (deftest searched-category-cycling-preserves-query-order
   ;; Switching chips repeatedly must derive each view from the same ordered
   ;; search set, rather than from a prior category's truncated result list.
