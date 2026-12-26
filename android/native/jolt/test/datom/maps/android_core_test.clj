@@ -717,6 +717,22 @@
     (is (= expected actual)
         "active category follows the replacement query's canonical search order")))
 
+(deftest replacing-search-under-active-category-rebuilds-ordered-subset
+  ;; Search replacement must apply the active chip to the new canonical result
+  ;; sequence, not intersect against the previous query's capped result window.
+  (doseq [[initial replacement group] [["tea" "noodle" "Food & Drink"]
+                                       ["coffee" "pizza" "Food & Drink"]
+                                       ["school" "clinic" "Health & Wellness"]]]
+    (is (= 0 (core/start places-path search-path)))
+    (event "search" {:query initial})
+    (event "category" {:group group})
+    (let [replacement-results (:results (event "search" {:query replacement}))
+          expected (ids (filterv #(= group (:category_group %)) replacement-results))
+          actual (ids (:results (event "category" {:group group})))]
+      (is (seq replacement-results) (str replacement " fixture is non-empty"))
+      (is (= expected actual)
+          (str initial " -> " replacement " rebuilds " group " in canonical order")))))
+
 (deftest broad-search-first-10-matches-web-locale-order
   ;; Captured from the web search-index matches for "e", sorted with
   ;; name.localeCompare before the native 80-result cap is applied.
