@@ -509,7 +509,16 @@
         (is (= positions (vec (sort positions)))
             (str (pr-str query) " repeated-term matches preserve baseline order"))
         (is (= (str query " " query) (:query repeated))
-            "the query text remains unchanged through category filtering")))))
+            "the query text remains unchanged through category filtering")
+        ;; Every category result must be the exact ordered subsequence of the
+        ;; repeated-token query's uncategorized results, even after chip cycling.
+        (doseq [group (:categories (event "start" {}))]
+          (let [expected (ids (filterv #(= group (:category_group %))
+                                       (:results repeated)))
+                actual (ids (:results (event "category" {:group group})))]
+            (is (= expected actual)
+                (str (pr-str query) " repeated-token category " group
+                     " is the exact ordered subset"))))))))
 
 (deftest explore-interaction-sequence-keeps-rendered-state-in-sync
   ;; Model the native adapter's search -> category -> viewport -> result selection
