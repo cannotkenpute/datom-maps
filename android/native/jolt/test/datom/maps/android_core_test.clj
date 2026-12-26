@@ -559,6 +559,25 @@
       (is (= all-ids (ids (:results (event "category" {:group ""}))))
           (str query ": clearing category restores original search order")))))
 
+(deftest searched-category-cap-is-independent-and-stable-while-cycling
+  ;; A broad active query plus category chips must keep each category's own
+  ;; ordered first-80 window; it must not inherit the global or prior chip cap.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {:query "e"})
+  (let [windows (mapv (fn [group]
+                        [group (ids (:results (event "category" {:group group})))])
+                      (:categories (event "start" {})))
+        capped (filterv #(= 80 (count (second %))) windows)]
+    (is (seq capped) "broad searched category windows exercise the 80-result cap")
+    (doseq [[group expected] capped]
+      (doseq [[other _] windows :when (not= group other)]
+        (event "category" {:group other}))
+      (is (= expected (ids (:results (event "category" {:group group}))))
+          (str group " restores its searched category window after chip cycling"))
+      (is (every? #(= group (:category_group %))
+                  (:results (event "category" {:group group})))
+          (str group " keeps the searched cap category-pure")))))
+
 (deftest category-cap-is-applied-after-category-filtering
   ;; A category view gets its own first-80 window. It must not be limited to
   ;; entries that happened to fit inside the unfiltered global first-80 window.
