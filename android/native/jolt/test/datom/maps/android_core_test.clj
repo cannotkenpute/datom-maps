@@ -613,6 +613,19 @@
     (is (= baseline (ids (:results (event "start" {}))))
         "returning to Explore preserves the exact capped ordering")))
 
+(deftest broad-search-category-results-preserve-global-order-prefix
+  ;; Category views are independently capped after filtering, so they can
+  ;; contain matches beyond the global first 80. The global matches must remain
+  ;; the exact prefix of each category's independently expanded result window.
+  (is (= 0 (core/start places-path search-path)))
+  (let [all-results (:results (event "search" {"query" "e"}))]
+    (is (= 80 (count all-results)))
+    (doseq [group (:categories (event "start" {}))]
+      (let [expected (ids (filterv #(= group (:category_group %)) all-results))
+            actual (ids (:results (event "category" {:group group})))]
+        (is (= expected (vec (take (count expected) actual)))
+            (str group " preserves global ordered matches before its own cap"))))))
+
 (deftest category-cap-is-applied-after-category-filtering
   ;; A category view gets its own first-80 window. It must not be limited to
   ;; entries that happened to fit inside the unfiltered global first-80 window.
