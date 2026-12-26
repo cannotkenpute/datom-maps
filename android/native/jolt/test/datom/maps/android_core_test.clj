@@ -685,6 +685,16 @@
         (is (= expected (vec (take (count expected) actual)))
             (str group " preserves global ordered matches before its own cap"))))))
 
+(deftest multiword-search-normalization-is-order-independent
+  ;; The web search index treats normalized query terms as an unordered AND:
+  ;; surrounding whitespace and term order must not change the locale-sorted
+  ;; result vector or its capped prefix.
+  (is (= 0 (core/start places-path search-path)))
+  (let [search (fn [q] (ids (:results (event "search" {"query" q}))))
+        tea (search "tea")]
+    (is (= tea (search "  tea  ")))
+    (is (= (search "tea bank") (search "bank tea")))))
+
 (deftest broad-search-first-10-matches-web-locale-order
   ;; Captured from the web search-index matches for "e", sorted with
   ;; name.localeCompare before the native 80-result cap is applied.
