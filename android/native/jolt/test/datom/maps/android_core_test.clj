@@ -481,7 +481,7 @@
   ;; Exercise distinct indexed token families, not only the existing tea/noodle/
   ;; bakery fixtures. Every category view must be the exact ordered subsequence
   ;; of its uncategorized search when the result set is below the cap.
-  (doseq [query ["coffee" "clinic" "school"]]
+  (doseq [query ["coffee" "clinic" "school" "pizza"]]
     (is (= 0 (core/start places-path search-path)))
     (let [all-results (:results (event "search" {:query query}))]
       (is (seq all-results) (str query " exercises indexed search results"))
