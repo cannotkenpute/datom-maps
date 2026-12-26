@@ -576,7 +576,15 @@
     (doseq [[group results] category-results]
       (is (<= (count results) 80) (str group " respects the result cap"))
       (is (every? #(= group (:category_group %)) results)
-          (str group " contains only matching results")))))
+          (str group " contains only matching results")))
+    ;; Cycling chips must recompute each category's own ordered window, rather
+    ;; than filtering the previous category's capped results. Compare complete
+    ;; ID vectors before and after visiting every other category.
+    (doseq [[group expected] category-results]
+      (doseq [[other _] category-results :when (not= group other)]
+        (event "category" {:group other}))
+      (is (= (ids expected) (ids (:results (event "category" {:group group}))))
+          (str group " retains its independent ordered first-80 window")))))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
