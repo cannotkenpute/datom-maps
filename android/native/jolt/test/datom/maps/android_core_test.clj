@@ -506,6 +506,24 @@
       (is (= (:query selected) (:query dismissed)))
       (is (= (:category selected) (:category dismissed))))))
 
+(deftest searched-category-subsets-preserve-relative-order-across-empty-reset
+  ;; The web filters the currently ordered search result list when a chip is
+  ;; selected, and clearing the chip restores that exact list. Exercise several
+  ;; category transitions to catch state-dependent re-sorting or stale results.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {:query "tea"})
+  (let [all-results (:results (event "category" {:group ""}))
+        searched (ids all-results)
+        groups (:categories (event "start" {}))]
+    (doseq [group groups]
+      (let [expected (ids (filterv #(= group (:category_group %)) all-results))
+            filtered (event "category" {:group group})
+            actual (ids (:results filtered))]
+        (is (= "tea" (:query filtered)) (str group " retains active query"))
+        (is (= expected actual) (str group " follows the active search ordering"))))
+    (is (= searched (ids (:results (event "category" {:group ""}))))
+        "clearing category restores the unchanged tea ordering")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
