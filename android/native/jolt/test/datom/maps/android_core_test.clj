@@ -404,6 +404,25 @@
             "place:overture:a4914b75-eb90-4260-b65e-da41da6bf989"
             "place:overture:11f9f64b-981f-47b0-b77e-cbb8b131f94b"]
            (vec (take 8 (ids (:results (event "search" {"query" "tea"}))))))))
+    ;; Full web-reference prefix captured from the legacy app's PLACES filtering
+    ;; and name.localeCompare sort. Extending the prefix covers duplicate names
+    ;; and names with accents beyond the original eight-result fixture.
+    (let [tea-results (:results (event "search" {"query" "tea"}))]
+      (is (= 35 (count tea-results)))
+      (is (= ["place:overture:2833273e-7c56-46b1-a9ee-0e2c75a9296c"
+              "place:osm:node8591448485"
+              "place:osm:node7170228685"
+              "place:osm:node12348319203"
+              "place:overture:6d46d81c-db7b-4491-8640-6f9c8e847f89"
+              "place:overture:5a8c9c5a-e10f-4d21-8ed4-d289acc2c30a"
+              "place:overture:a4914b75-eb90-4260-b65e-da41da6bf989"
+              "place:overture:11f9f64b-981f-47b0-b77e-cbb8b131f94b"
+              "place:osm:node6556392899"
+              "place:overture:1c637f78-69d4-4598-b545-0e40226817d0"
+              "place:overture:8800954e-6263-4caf-a4a1-e51b9dc3a39b"
+              "place:overture:afbc1f7b-1028-45bf-875e-e4638af18023"]
+             (vec (take 12 (ids tea-results))))))
+
   ;; Category filtering must preserve that same global name ordering.
   (let [all-ids (ids (:results (event "category" {:group ""})))]
     (doseq [group (:categories (event "start" {}))]
