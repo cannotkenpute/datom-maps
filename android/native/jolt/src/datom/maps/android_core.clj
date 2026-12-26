@@ -77,7 +77,10 @@
                                      places rows)))
       (throw (ex-info "Catalog index does not match places" {})))
     {:places places :by-id by-id :rows rows :groups groups
-     :categories (vec (sort-by #(vector (get category-priority % 99) %) groups))
+     ;; Match the web's priority-first, then `localeCompare` category order.
+     ;; The same locale key used for place names handles punctuation, accents,
+     ;; and case consistently instead of falling back to code-point ordering.
+     :categories (vec (sort-by #(vector (get category-priority % 99) (name-key %)) groups))
      :order-keys (mapv #(name-key (get % "name")) places)
      :state (select-keys empty-view [:tab :query :category])}))
 
