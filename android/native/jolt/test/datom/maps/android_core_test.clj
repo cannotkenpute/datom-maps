@@ -902,7 +902,18 @@
     (is (= expected ids-after-filter)
         "active category keeps duplicate-name records in catalog order")
     (is (= ids-after-search ids-after-filter)
-        "the active category is the exact ordered subset for this query")))
+        "the active category is the exact ordered subset for this query")
+    ;; Clearing the chip, navigating away, and returning must not perturb the
+    ;; stable tie sequence; reapplying the chip must recover the same subset.
+    (is (= expected (ids (:results (event "category" {"group" ""}))))
+        "clearing category preserves duplicate-name query order")
+    (event "nav" {"tab" "you"})
+    (event "nav" {"tab" "explore"})
+    (is (= expected (ids (:results (event "start" {}))))
+        "navigation preserves duplicate-name query order")
+    (is (= expected
+           (ids (:results (event "category" {"group" "Groceries & Markets"}))))
+        "reapplying category restores the exact duplicate-name order")))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
