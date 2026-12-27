@@ -436,6 +436,22 @@
         (is (= expected (:categories replaced))
             (str query " replacement preserves category chip order"))))))
 
+(deftest category-chip-order-survives-query-replacement-under-active-filter
+  ;; Replacing a query while a chip is selected must keep the canonical chip
+  ;; sequence intact, not rebuild it from the active category's result subset.
+  (is (= 0 (core/start places-path search-path)))
+  (let [expected (:categories (event "start" {}))]
+    (event "search" {:query "tea"})
+    (let [filtered (event "category" {:group "Food & Drink"})
+          replaced (event "search" {:query "bank"})
+          cleared (event "category" {:group ""})]
+      (is (= "Food & Drink" (:category filtered)))
+      (is (= "Food & Drink" (:category replaced)))
+      (is (= expected (:categories filtered)))
+      (is (= expected (:categories replaced)))
+      (is (= expected (:categories cleared)))
+      (is (= "bank" (:query cleared))))))
+
 (deftest category-filtering-preserves-search-name-order
   ;; For narrow queries, every matching place fits in the result window. Each
   ;; category result must therefore be an ordered subsequence of the same
