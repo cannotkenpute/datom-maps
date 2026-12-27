@@ -1017,6 +1017,28 @@
         (is (= first-pass (ids (:results (event "category" {:group group}))))
             (str group " query/category transitions preserve exact result order"))))))
 
+(deftest broad-search-category-prefixes-match-web-reference
+  ;; Captured from the web index for query "e", filtered per category, sorted
+  ;; with name.localeCompare, then independently capped at 80.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {"query" "e"})
+  (let [expected {"Health & Wellness" ["place:osm:node6899186380"
+                                       "place:overture:01289708-4440-4c2d-b681-1054fd3e8b8e"
+                                       "place:overture:336aa7a0-df86-44d8-bd8b-fcd9f92788bb"
+                                       "place:overture:d5b00ca3-7d8b-4f98-abfb-e051d9c6bb43"
+                                       "place:osm:way338894894"
+                                       "place:overture:5dde0269-0a1a-44c6-8f78-972a6459f093"
+                                       "place:overture:9717d939-b34f-4aa6-8203-67d8443063d8"
+                                       "place:overture:997c1dc8-7753-40d6-ab24-009fceed2f61"
+                                       "place:osm:node6556392906"
+                                       "place:overture:66a5600e-7735-40fa-8020-cbf5608ba7dc"]}]
+    (doseq [[group expected-prefix] expected]
+      (let [results (:results (event "category" {"group" group}))]
+        (is (= expected-prefix (vec (take (count expected-prefix) (ids results))))
+            (str group " begins with the captured web category prefix"))
+        (is (= 80 (count results))
+            (str group " is independently capped after filtering"))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
