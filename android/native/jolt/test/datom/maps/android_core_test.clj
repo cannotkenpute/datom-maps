@@ -915,6 +915,15 @@
         "active category keeps duplicate-name records in catalog order")
     (is (= ids-after-search ids-after-filter)
         "the active category is the exact ordered subset for this query")
+    ;; The exact search fixture includes three equal-name records. Check every
+    ;; category, including empty ones, against the full search sequence so the
+    ;; tie order cannot drift when a different chip is active.
+    (let [all-results (:results (event "category" {"group" ""}))]
+      (doseq [group (:categories (event "start" {}))]
+        (let [expected (ids (filterv #(= group (:category_group %)) all-results))
+              actual (ids (:results (event "category" {:group group})))]
+          (is (= expected actual)
+              (str group " is the exact ordered subset of duplicate-name search")))))
     ;; Clearing the chip, navigating away, and returning must not perturb the
     ;; stable tie sequence; reapplying the chip must recover the same subset.
     (is (= expected (ids (:results (event "category" {"group" ""}))))
