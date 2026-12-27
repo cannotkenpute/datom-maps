@@ -1086,9 +1086,12 @@
     (doseq [group (conj groups "")]
       (let [plain (results-for "cafe" group)
             accented (results-for "café" group)
+            decomposed (results-for "café" group)
             normalized (results-for "  CAFÉ  " group)]
         (is (= plain accented)
             (str (pr-str group) " keeps ordering across accent folding"))
+        (is (= plain decomposed)
+            (str (pr-str group) " keeps ordering for decomposed Unicode accents"))
         (is (= plain normalized)
             (str (pr-str group) " keeps ordering after case/space normalization"))))))
 
