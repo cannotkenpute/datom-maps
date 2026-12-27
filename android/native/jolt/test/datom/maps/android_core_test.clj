@@ -1057,6 +1057,20 @@
         (is (= 80 (count results))
             (str group " is independently capped after filtering"))))))
 
+(deftest reordered-multiword-search-keeps-category-order-identical
+  ;; Search terms are an unordered AND in the web index. Reversing a multiword
+  ;; query must preserve each category's complete ordered result projection.
+  (is (= 0 (core/start places-path search-path)))
+  (let [groups (:categories (event "start" {}))
+        results-for (fn [query group]
+                      (event "search" {"query" query})
+                      (ids (:results (event "category" {"group" group}))))]
+    (doseq [group (conj groups "")]
+      (let [forward (results-for "tea bank" group)
+            reversed (results-for "bank tea" group)]
+        (is (= forward reversed)
+            (str (pr-str group) " keeps exact result order when query terms are reversed"))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
