@@ -1074,6 +1074,24 @@
             (str (pr-str group) " keeps exact result order when query terms are reversed: "
                  forward-query))))))
 
+(deftest accent-folded-search-category-order-survives-chip-cycling
+  ;; Accent folding and query normalization must feed the same canonical
+  ;; name-ordered result vector before each category projection.
+  (is (= 0 (core/start places-path search-path)))
+  (let [groups (:categories (event "start" {}))
+        results-for (fn [query group]
+                      (event "search" {"query" query})
+                      (ids (:results (event "category" {"group" group}))))]
+    (is (seq (results-for "cafe" "")) "accent-folded fixture has indexed matches")
+    (doseq [group (conj groups "")]
+      (let [plain (results-for "cafe" group)
+            accented (results-for "café" group)
+            normalized (results-for "  CAFÉ  " group)]
+        (is (= plain accented)
+            (str (pr-str group) " keeps ordering across accent folding"))
+        (is (= plain normalized)
+            (str (pr-str group) " keeps ordering after case/space normalization"))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
