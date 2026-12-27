@@ -272,9 +272,9 @@
 ;; runtime collation; these captured web-reference fixtures are authoritative.
 ;; Any change to the native ordering key must keep this punctuation-sensitive
 ;; ordering ("A|X…" before "Abacus…", "A Cup Of Tea" before "A-best…") and the
-;; first 40 place ids below unchanged, or first refresh the fixtures from the
+;; first 80 place ids below unchanged, or first refresh the fixtures from the
 ;; web oracle and review the behavior change explicitly.
-(def ^:private golden-first-40
+(def ^:private golden-first-80
   ["place:osm:node1590298736"
    "place:overture:e56b7ffb-6484-4508-9d8b-3226f4f553ac"
    "place:overture:725c2a7a-acc3-4ba9-a22b-cc02da26da9f"
@@ -314,7 +314,47 @@
    "place:osm:node8591448483"
    "place:overture:2d91fdeb-82fb-42bd-9e7e-c1b25ecf09ed"
    "place:overture:ec6714f1-c8d6-4fd4-9df5-2054bbecc91c"
-   "place:overture:d4b9ab84-3cec-4b49-8516-d886de97b58e"])
+   "place:overture:d4b9ab84-3cec-4b49-8516-d886de97b58e"
+   "place:overture:4c8ae3de-fafa-403e-8e48-62156391c528"
+   "place:osm:node3554597101"
+   "place:overture:4f448ce4-b8ed-446f-8f1e-f40f00fd903f"
+   "place:overture:fe1aea23-e3ab-467a-a562-ed88eba70ff8"
+   "place:overture:fcb74912-40b0-41b4-902c-4a0d01b4691e"
+   "place:overture:01289708-4440-4c2d-b681-1054fd3e8b8e"
+   "place:overture:336aa7a0-df86-44d8-bd8b-fcd9f92788bb"
+   "place:overture:717a0b57-d31d-4c8c-80a2-33ae570e6c49"
+   "place:overture:d5b00ca3-7d8b-4f98-abfb-e051d9c6bb43"
+   "place:overture:6179af8e-3731-4294-91ec-b12264e1cdbd"
+   "place:overture:d9718222-8961-4981-8f3f-c7125c91346b"
+   "place:overture:0720b50f-a3c1-491b-a0a4-e3917e273dc2"
+   "place:overture:182add5c-2056-4589-a9bf-c85caa265dce"
+   "place:osm:way338894894"
+   "place:overture:bbf01900-380e-431a-9534-4148974226ae"
+   "place:overture:1e0bdfa1-4b38-41e0-9f60-354fd1c7de2f"
+   "place:overture:964a4bcb-d647-4118-af6f-04b1cadf1abb"
+   "place:overture:b316b94b-f5f3-428a-90b1-c3f06028b8d9"
+   "place:overture:53260a6a-1626-44fb-b3c1-9084b6d96df6"
+   "place:osm:node7204177389"
+   "place:overture:ebb679de-3e22-4bf2-bce8-ef6164b9c89d"
+   "place:overture:f716fe15-f860-49e8-95fa-4638d1fab4a1"
+   "place:overture:dd39d9d8-c32b-493a-a52f-e20a1394bb89"
+   "place:overture:1f3a094b-4318-44b6-b804-b33344dcd7ec"
+   "place:overture:1eb03183-51b5-4e7a-922d-7743066cecb4"
+   "place:overture:aa2971ca-e648-4099-a321-4e6bd388854d"
+   "place:overture:6d86e592-a13f-42bc-8dfb-bf38b7101022"
+   "place:overture:956eafd3-c9c5-4108-a037-da9cccb3e2a7"
+   "place:overture:5dde0269-0a1a-44c6-8f78-972a6459f093"
+   "place:overture:f4867bff-f615-41db-b3a2-f1e4e1c80aa4"
+   "place:overture:f40d70b4-4679-4a25-a9cc-619b51e4bc65"
+   "place:overture:9717d939-b34f-4aa6-8203-67d8443063d8"
+   "place:overture:2184ff60-18b9-49b4-9acc-cd5d77d7b513"
+   "place:overture:997c1dc8-7753-40d6-ab24-009fceed2f61"
+   "place:osm:node6556392906"
+   "place:overture:cfc8b8b7-463b-4770-9831-f0f3c99891d3"
+   "place:overture:fdbb6246-83d9-46b0-b856-a5888bbdaadc"
+   "place:overture:dd7196b5-fee8-46cb-acea-f552de9a0fd0"
+   "place:overture:869d0a54-64a2-44cc-81cf-e95521723768"
+   "place:osm:way338894922"])
 
 (deftest category-results-match-web-name-ordering
   ;; Captured from the reference web's `name.localeCompare(name)` over each
@@ -423,7 +463,7 @@
                      "place:overture:4c8ae3de-fafa-403e-8e48-62156391c528"]
         ordered-names (mapv names-by-id ordered-ids)
         positions (mapv #(.indexOf result-ids %) ordered-ids)]
-    (is (= golden-first-40 (vec (take 40 result-ids))))
+    (is (= golden-first-80 (vec (take 80 result-ids))))
     ;; Browser String.localeCompare ordering for variable punctuation: spaces,
     ;; hyphen, and pipe sort before letters. These names occur in the live data.
     (is (= ["A Cup Of Tea" "A-best Insurance & Financial"
