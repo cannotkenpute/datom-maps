@@ -1057,6 +1057,29 @@
         (is (= 80 (count results))
             (str group " is independently capped after filtering"))))))
 
+(deftest broad-search-replacement-rebuilds-category-window-identically
+  ;; A broad query reaches the independent per-category cap. Replacing it while
+  ;; a chip is active, then clearing/reapplying that chip, must reconstruct the
+  ;; same ordered category window rather than reuse the global 80-result slice.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {"query" "e"})
+  (let [group "Health & Wellness"
+        initial (ids (:results (event "category" {"group" group})))]
+    (is (= 80 (count initial)) "the category has its own capped result window")
+    (event "search" {"query" "tea"})
+    (let [tea-ids (ids (:results (event "category" {"group" group})))]
+      (is (< (count tea-ids) 80) "replacement query exercises a shorter window")
+      (let [restored (event "search" {"query" "e"})
+            restored-global (ids (:results (event "category" {"group" group})))
+            cleared (ids (:results (event "category" {"group" ""})))
+            reapplied (ids (:results (event "category" {"group" group})))]
+        (is (= "e" (:query restored)))
+        (is (= initial restored-global)
+            "replacement reconstructs the same independent category cap")
+        (is (= 80 (count cleared)) "global broad search remains independently capped")
+        (is (= initial reapplied)
+            "clearing and reapplying the chip restores the exact category window")))))
+
 (deftest reordered-multiword-search-keeps-category-order-identical
   ;; Search terms are an unordered AND in the web index. Reversing a multiword
   ;; query must preserve each category's complete ordered result projection.
