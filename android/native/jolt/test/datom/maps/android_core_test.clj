@@ -986,6 +986,19 @@
           (is (= expected (ids (filterv #(= name (:name %)) results)))
               (str group " / " (pr-str name) " follows catalog order at its own cap")))))))
 
+(deftest repeated-query-category-transitions-keep-identical-order
+  ;; Reapplying the same query/category after switching chips must reproduce
+  ;; the exact ordered result window, including ordering across equal names.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {:query "e"})
+  (let [groups (:categories (event "start" {}))]
+    (doseq [group groups]
+      (let [first-pass (ids (:results (event "category" {:group group})))]
+        (doseq [other groups]
+          (event "category" {:group other}))
+        (is (= first-pass (ids (:results (event "category" {:group group}))))
+            (str group " query/category transitions preserve exact result order"))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
