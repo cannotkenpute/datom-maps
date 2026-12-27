@@ -830,6 +830,24 @@
             "place:overture:dadab5f3-b384-42ff-b77e-b279e4fd5c32"]
            (ids (take 10 results))))))
 
+(deftest normalized-multiword-query-keeps-category-result-order
+  ;; Case/spacing normalization must preserve canonical web-name order in both
+  ;; the search result and every category projection.
+  (is (= 0 (core/start places-path search-path)))
+  (let [groups (:categories (event "start" {}))
+        first-results (:results (event "search" {"query" "Sang Kee"}))
+        first-ids (ids first-results)
+        normalized (:results (event "search" {"query" "  sang kee  "}))]
+    (is (seq first-results) "the multiword ordering fixture is non-empty")
+    (is (< (count first-results) 80) "the fixture fits below the result cap")
+    (is (= first-ids (ids normalized))
+        "normalization preserves canonical web-name order")
+    (doseq [group groups]
+      (let [expected (ids (filterv #(= group (:category_group %)) normalized))
+            actual (ids (:results (event "category" {"group" group})))]
+        (is (= expected actual)
+            (str group " remains the exact ordered subset after normalization"))))))
+
 (deftest category-cap-is-applied-after-category-filtering
   ;; A category view gets its own first-80 window. It must not be limited to
   ;; entries that happened to fit inside the unfiltered global first-80 window.
