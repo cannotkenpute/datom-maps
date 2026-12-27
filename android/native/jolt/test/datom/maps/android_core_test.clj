@@ -375,6 +375,25 @@
           "Other" "Parks & Recreation" "Professional & Business Services"]
          (:categories (event "start" {})))))
 
+(deftest category-chip-order-is-stable-across-query-replacements
+  ;; Search and category events change the result set, not the web's canonical
+  ;; chip order. Check both sides of each transition to catch stale/recomputed
+  ;; order differences in the renderer-facing response.
+  (is (= 0 (core/start places-path search-path)))
+  (let [expected (:categories (event "start" {}))]
+    (doseq [query ["tea" "bank" "coffee" "tea coffee"]]
+      (let [searched (event "search" {:query query})]
+        (is (= expected (:categories searched))
+            (str query " preserves category chip order after search"))
+        (doseq [group expected]
+          (let [filtered (event "category" {:group group})]
+            (is (= expected (:categories filtered))
+                (str query " / " group " preserves category chip order")))))
+      ;; Replace the active query after cycling through all category chips.
+      (let [replaced (event "search" {:query (str query " tea")})]
+        (is (= expected (:categories replaced))
+            (str query " replacement preserves category chip order"))))))
+
 (deftest category-filtering-preserves-search-name-order
   ;; For narrow queries, every matching place fits in the result window. Each
   ;; category result must therefore be an ordered subsequence of the same
