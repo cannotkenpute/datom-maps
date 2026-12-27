@@ -1134,6 +1134,23 @@
             (str (pr-str group) " keeps exact result order when query terms are reversed: "
                  forward-query))))))
 
+(deftest category-results-are-stable-ordered-projections-for-normalized-queries
+  ;; Category filtering must preserve the canonical result sequence for each
+  ;; normalized query, including query edits while a chip is already active.
+  (is (= 0 (core/start places-path search-path)))
+  (let [groups (conj (:categories (event "start" {})) "")
+        queries ["bank tea" "tea bank" "  TEA   BANK  "
+                 "café bank" "bank café"]]
+    (doseq [query queries]
+      (let [canonical (:results (event "search" {"query" query}))]
+        (doseq [group groups]
+          (let [filtered (:results (event "category" {"group" group}))
+                expected (if (= "" group)
+                           canonical
+                           (filterv #(= group (:category_group %)) canonical))]
+            (is (= (ids expected) (ids filtered))
+                (str (pr-str group) " keeps canonical order for " (pr-str query)))))))))
+
 (deftest accent-folded-search-category-order-survives-chip-cycling
   ;; Accent folding and query normalization must feed the same canonical
   ;; name-ordered result vector before each category projection.
