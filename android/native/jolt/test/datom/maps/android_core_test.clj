@@ -956,6 +956,27 @@
               (str group " / " (pr-str name)
                    " retains the canonical search tie order")))))))
 
+(deftest broad-category-windows-preserve-catalog-order-for-equal-names
+  ;; Category windows are capped independently. Check ties in each complete
+  ;; category window against the source catalog, not only ties also visible in
+  ;; the global first 80.
+  (is (= 0 (core/start places-path search-path)))
+  (let [catalog (json/read-str (slurp places-path) :key-fn keyword)]
+    (event "search" {:query "e"})
+    (doseq [group (:categories (event "start" {}))]
+      (let [results (:results (event "category" {:group group}))
+            visible-ids (set (ids results))
+            ties (keep (fn [[name _]]
+                         (let [source-ids (ids (filterv #(and (= name (:name %))
+                                                             (contains? visible-ids (:id %)))
+                                                       catalog))]
+                           (when (< 1 (count source-ids)) [name source-ids])))
+                       (group-by :name results))]
+        (is (<= (count results) 80) (str group " respects the independent result cap"))
+        (doseq [[name expected] ties]
+          (is (= expected (ids (filterv #(= name (:name %)) results)))
+              (str group " / " (pr-str name) " follows catalog order at its own cap")))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
