@@ -948,12 +948,13 @@
     (doseq [group (:categories (event "start" {}))]
       (let [filtered (:results (event "category" {:group group}))
             filtered-ids (set (ids filtered))]
-        (doseq [[name _] ties
-                :let [expected (ids (filterv #(and (= name (:name %))
-                                                   (contains? filtered-ids (:id %))) catalog))]
+        (doseq [[name search-order] ties
+                :let [expected (filterv #(contains? filtered-ids %) search-order)
+                      actual (ids (filterv #(= name (:name %)) filtered))]
                 :when (< 1 (count expected))]
-          (is (= expected (ids (filterv #(= name (:name %)) filtered)))
-              (str group " / " (pr-str name) " retains source order")))))))
+          (is (= expected actual)
+              (str group " / " (pr-str name)
+                   " retains the canonical search tie order")))))))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
