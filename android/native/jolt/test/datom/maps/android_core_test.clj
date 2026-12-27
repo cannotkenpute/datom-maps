@@ -842,6 +842,26 @@
       (is (= matching-ids grocery-ids)
           "category filtering preserves duplicate-name search order"))))
 
+(deftest replacing-query-under-active-category-preserves-duplicate-name-ties
+  ;; Query replacement must rebuild the active category from canonical search
+  ;; order, including stable ties among records with identical names.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {"query" "7-eleven"})
+  (event "category" {"group" "Groceries & Markets"})
+  (let [expected ["place:overture:ced38a74-7d71-4d55-8b32-e93bbc8596df"
+                  "place:overture:abc089a9-2fff-4d7b-9b0d-72854582446d"
+                  "place:osm:node6964126498"]
+        replacement (event "search" {"query" "  7-ELEVEN  "})
+        ids-after-search (ids (:results replacement))
+        ids-after-filter (ids (:results (event "category"
+                                              {"group" "Groceries & Markets"})))]
+    (is (= expected ids-after-search)
+        "normalized replacement search retains duplicate-name catalog order")
+    (is (= expected ids-after-filter)
+        "active category keeps duplicate-name records in catalog order")
+    (is (= ids-after-search ids-after-filter)
+        "the active category is the exact ordered subset for this query")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
