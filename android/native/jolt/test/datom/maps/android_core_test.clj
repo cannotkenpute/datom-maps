@@ -830,7 +830,17 @@
     (is (= 3 (count (filter #(= "7-Eleven" (:name %)) results))))
     (is (every? #(<= 0 %) positions))
     (is (= positions (vec (sort positions)))
-        "equal-name records retain catalog order in the capped results")))
+        "equal-name records retain catalog order in the capped results")
+    ;; The indexed-search path must preserve the same stable tie order, and
+    ;; category filtering must remain an ordered subset of that search result.
+    (let [searched (event "search" {:query "7-eleven"})
+          matching-ids (ids (filterv #(= "7-Eleven" (:name %)) (:results searched)))
+          grocery-ids (ids (filterv #(= "Groceries & Markets" (:category_group %))
+                                    (:results (event "category" {:group "Groceries & Markets"}))))]
+      (is (= duplicate-ids matching-ids)
+          "duplicate names retain catalog order in indexed search results")
+      (is (= matching-ids grocery-ids)
+          "category filtering preserves duplicate-name search order"))))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
