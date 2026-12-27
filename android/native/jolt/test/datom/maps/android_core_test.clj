@@ -1065,11 +1065,14 @@
         results-for (fn [query group]
                       (event "search" {"query" query})
                       (ids (:results (event "category" {"group" group}))))]
-    (doseq [group (conj groups "")]
-      (let [forward (results-for "tea bank" group)
-            reversed (results-for "bank tea" group)]
+    (doseq [[forward-query reversed-query] [["tea bank" "bank tea"]
+                                            ["café bank" "bank café"]]
+            group (conj groups "")]
+      (let [forward (results-for forward-query group)
+            reversed (results-for reversed-query group)]
         (is (= forward reversed)
-            (str (pr-str group) " keeps exact result order when query terms are reversed"))))))
+            (str (pr-str group) " keeps exact result order when query terms are reversed: "
+                 forward-query))))))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
