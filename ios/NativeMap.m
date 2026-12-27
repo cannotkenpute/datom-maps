@@ -394,7 +394,19 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
 }
 
 - (void)mapView:(MKMapView *)mapView didSelectAnnotationView:(MKAnnotationView *)view {
-    if (![view.annotation isKindOfClass:DMPlace.class] || self.rendering) return;
+    if (self.rendering) return;
+    if ([view.annotation isKindOfClass:MKClusterAnnotation.class]) {
+        MKClusterAnnotation *cluster = (MKClusterAnnotation *)view.annotation;
+        MKMapRect rect = MKMapRectNull;
+        for (id<MKAnnotation> member in cluster.memberAnnotations) {
+            MKMapPoint point = MKMapPointForCoordinate(member.coordinate);
+            rect = MKMapRectUnion(rect, MKMapRectMake(point.x, point.y, 0, 0));
+        }
+        if (!MKMapRectIsNull(rect))
+            [mapView setVisibleMapRect:rect edgePadding:UIEdgeInsetsMake(80, 60, 80, 60) animated:YES];
+        return;
+    }
+    if (![view.annotation isKindOfClass:DMPlace.class]) return;
     DMPlace *place = (DMPlace *)view.annotation;
     if (![self.selectedID isEqualToString:place.placeID])
         [self dispatchEvent:@"select-pin" first:place.placeID second:nil];
@@ -483,9 +495,20 @@ static NSString *HTTPSOrigin(NSURLComponents *url) {
 }
 
 - (MKAnnotationView *)mapView:(MKMapView *)mapView viewForAnnotation:(id<MKAnnotation>)annotation {
-    if (![annotation isKindOfClass:DMPlace.class]) return nil;
+    if (![annotation isKindOfClass:DMPlace.class] && ![annotation isKindOfClass:MKClusterAnnotation.class]) return nil;
     MKMarkerAnnotationView *marker = (MKMarkerAnnotationView *)[mapView dequeueReusableAnnotationViewWithIdentifier:@"Place" forAnnotation:annotation];
     marker.canShowCallout = NO;
+    if ([annotation isKindOfClass:MKClusterAnnotation.class]) {
+        MKClusterAnnotation *cluster = (MKClusterAnnotation *)annotation;
+        marker.glyphText = [NSString stringWithFormat:@"%lu", (unsigned long)cluster.memberAnnotations.count];
+        marker.markerTintColor = UIColor.systemBlueColor;
+        marker.displayPriority = MKFeatureDisplayPriorityDefaultHigh;
+        marker.clusteringIdentifier = nil;
+    } else {
+        marker.glyphText = nil;
+        marker.markerTintColor = UIColor.systemRedColor;
+        marker.clusteringIdentifier = @"datom-place";
+    }
     return marker;
 }
 
