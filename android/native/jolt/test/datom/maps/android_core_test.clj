@@ -756,6 +756,24 @@
     (is (= tea (search "  tea  ")))
     (is (= (search "tea bank") (search "bank tea")))))
 
+(deftest nonempty-search-category-reapplication-preserves-order
+  ;; Reapplying a real multiword query and cycling category chips must preserve
+  ;; each category's exact ordered projection of the active search results.
+  (is (= 0 (core/start places-path search-path)))
+  (let [first-pass (event "search" {"query" "sang kee"})
+        canonical-ids (ids (:results first-pass))]
+    (is (seq canonical-ids) "multiword fixture is non-empty")
+    (doseq [group (:categories (event "start" {}))]
+      (let [expected (ids (filterv #(= group (:category_group %))
+                                   (:results first-pass)))
+            filtered (event "category" {"group" group})
+            actual (ids (:results filtered))
+            reapplied (ids (:results (event "category" {"group" group})))]
+        (is (= expected actual)
+            (str group " is the exact ordered subset of the active query"))
+        (is (= actual reapplied)
+            (str group " stays stable when the same category is reapplied"))))))
+
 (deftest category-subsets-preserve-search-name-order-for-savings
   ;; The savings fixture spans multiple records; each category must be an exact
   ;; ordered subset of the same nonempty, capped search result.
