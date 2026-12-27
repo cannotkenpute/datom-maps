@@ -891,6 +891,25 @@
       (is (= (ids expected) (ids (:results (event "category" {:group group}))))
           (str group " retains its independent ordered first-80 window")))))
 
+(deftest synthetic-category-order-matches-web-collation-independent-of-source-order
+  ;; Exercise the category comparator directly with web-reference punctuation
+  ;; boundaries. The curated group remains first; other labels follow the same
+  ;; localeCompare ordering as place names regardless of catalog insertion order.
+  (let [make-place (fn [id group]
+                     {"id" id "name" group "lat" 0 "lon" 0 "category_group" group})
+        labels ["Abacus" "A|X Outlet" "A-best Insurance" "Food & Drink" "A Cup Of Tea"]
+        places (mapv (fn [[i label]] (make-place (str "place:test:" i) label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                    ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        forward (:categories (catalog places rows))
+        reversed (:categories (catalog (vec (reverse places)) (vec (reverse rows))))]
+    (is (= ["Food & Drink" "A Cup Of Tea" "A-best Insurance"
+            "A|X Outlet" "Abacus"] forward))
+    (is (= forward reversed)
+        "category order does not depend on source catalog order")))
+
 (deftest category-chip-order-survives-search-and-navigation-transitions
   ;; Chip order is catalog-derived, not dependent on the current result window,
   ;; query, or active tab. Keep the exact web-reference sequence through UI events.
