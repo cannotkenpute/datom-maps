@@ -910,6 +910,24 @@
     (is (= forward reversed)
         "category order does not depend on source catalog order")))
 
+(deftest synthetic-category-accent-order-is-stable
+  ;; The category comparator uses accent-sensitive secondary weights after its
+  ;; accent-folded primary key. Keep this independent of real-catalog labels so
+  ;; Unicode collation drift remains visible even when the source data changes.
+  (let [make-place (fn [id group]
+                     {"id" id "name" group "lat" 0 "lon" 0 "category_group" group})
+        labels ["Café Shop" "Cafe" "Café" "Food & Drink"]
+        places (mapv (fn [[i label]] (make-place (str "place:test:accent:" i) label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                    ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        forward (:categories (catalog places rows))
+        reversed (:categories (catalog (vec (reverse places)) (vec (reverse rows))))]
+    (is (= ["Food & Drink" "Cafe" "Café" "Café Shop"] forward))
+    (is (= forward reversed)
+        "accented category order does not depend on source catalog order")))
+
 (deftest category-chip-order-survives-search-and-navigation-transitions
   ;; Chip order is catalog-derived, not dependent on the current result window,
   ;; query, or active tab. Keep the exact web-reference sequence through UI events.
