@@ -1139,6 +1139,27 @@
         (is (= plain normalized)
             (str (pr-str group) " keeps ordering after case/space normalization"))))))
 
+(deftest accent-folded-multiword-category-order-is-query-order-independent
+  ;; Combine multiword AND matching, accent folding, and query normalization.
+  ;; Sang Kee is a known nonempty catalog fixture; compare each category's
+  ;; complete window across equivalent spellings and term order.
+  (is (= 0 (core/start places-path search-path)))
+  (let [groups (:categories (event "start" {}))
+        queries ["Sang Kee" "kee sang" "Sáng Kee" "kee sáng"
+                 "  KEE  SÁNG  "]]
+    (doseq [group (conj groups "")]
+      (let [windows (mapv (fn [query]
+                            (event "search" {"query" query})
+                            (ids (:results (event "category" {"group" group}))))
+                          queries)]
+        (when (= "" group)
+          (is (seq (first windows)) "accented multiword fixture has indexed matches"))
+        (doseq [[query expected] (map vector queries windows)]
+          (event "search" {"query" query})
+          (is (= expected (ids (:results (event "category" {"group" group}))))
+              (str (pr-str group) " preserves the canonical category ordering for "
+                   (pr-str query))))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
