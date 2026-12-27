@@ -268,10 +268,12 @@
     (is (= [] (:clusters (event "start" {}))))))
 
 ;; The web app sorts place names with `name.localeCompare(name)` (ICU default
-;; collation). The core must reproduce that ordering, including punctuation
-;; ("A|X…" before "Abacus…", "A Cup Of Tea" before "A-best…"). This golden
-;; prefix is the first 40 place ids under that collation; any ordering change
-;; that diverges from the web reference will fail here.
+;; collation). The core's generated name keys are only an approximation of that
+;; runtime collation; these captured web-reference fixtures are authoritative.
+;; Any change to the native ordering key must keep this punctuation-sensitive
+;; ordering ("A|X…" before "Abacus…", "A Cup Of Tea" before "A-best…") and the
+;; first 40 place ids below unchanged, or first refresh the fixtures from the
+;; web oracle and review the behavior change explicitly.
 (def ^:private golden-first-40
   ["place:osm:node1590298736"
    "place:overture:e56b7ffb-6484-4508-9d8b-3226f4f553ac"
