@@ -1230,6 +1230,24 @@
               (str (pr-str group) " preserves the canonical category ordering for "
                    (pr-str query))))))))
 
+(deftest synthetic-name-ties-preserve-source-order-not-id-order
+  ;; Stable web sorting leaves exact equal-name records in catalog order. Use
+  ;; deliberately reverse-sorted IDs so an accidental ID tie-break is visible.
+  (is (= 0 (core/start places-path search-path)))
+  (let [places [{"id" "place:test:z" "name" "Equal Name" "lat" 0 "lon" 0
+                 "category_group" "Food & Drink"}
+                {"id" "place:test:a" "name" "Equal Name" "lat" 0 "lon" 0
+                 "category_group" "Food & Drink"}
+                {"id" "place:test:m" "name" "Equal Name" "lat" 0 "lon" 0
+                 "category_group" "Food & Drink"}]
+        rows (mapv (fn [place]
+                     ["equal" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        {:keys [order-keys]} (catalog places rows)]
+    (is (= ["place:test:z" "place:test:a" "place:test:m"]
+           (mapv #(get % "id") (map places (sort-by order-keys (range 3)))))
+        "equal locale keys retain input order even when IDs sort differently")))
+
 (deftest synthetic-category-punctuation-order-matches-web-collation
   ;; Keep a compact punctuation boundary fixture sourced from the browser's
   ;; localeCompare oracle. This covers quote variants and symbols alongside
