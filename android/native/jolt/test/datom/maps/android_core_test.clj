@@ -1230,6 +1230,27 @@
               (str (pr-str group) " preserves the canonical category ordering for "
                    (pr-str query))))))))
 
+(deftest synthetic-category-punctuation-order-matches-web-collation
+  ;; Keep a compact punctuation boundary fixture sourced from the browser's
+  ;; localeCompare oracle. This covers quote variants and symbols alongside
+  ;; the space/underscore/hyphen ordering, independent of source row order.
+  (let [labels ["A #1 Shop" "A & B" "A’B" "A'B" "A.B" "A/B"
+                "A-B" "A_B" "A B" "A+B" "A|B" "A:B"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:punct:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["A & B" "A #1 Shop" "A B" "A_B" "A-B" "A:B"
+                  "A.B" "A'B" "A’B" "A/B" "A+B" "A|B"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "punctuation ordering does not depend on source catalog order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
