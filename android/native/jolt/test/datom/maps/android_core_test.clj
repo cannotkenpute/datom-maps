@@ -927,6 +927,34 @@
            (ids (:results (event "category" {"group" "Groceries & Markets"}))))
         "reapplying category restores the exact duplicate-name order")))
 
+(deftest broad-search-category-ties-retain-catalog-order
+  ;; A broad indexed query exercises duplicate names outside the specific
+  ;; 7-Eleven fixture. Search and every category view must retain source order
+  ;; within each visible equal-name group, as the web's stable locale sort does.
+  (is (= 0 (core/start places-path search-path)))
+  (let [catalog (json/read-str (slurp places-path) :key-fn keyword)
+        results (:results (event "search" {:query "e"}))
+        visible-ids (set (ids results))
+        ties (keep (fn [[name rows]]
+                     (let [source-ids (ids (filterv #(and (= name (:name %))
+                                                         (contains? visible-ids (:id %))) catalog))]
+                       (when (< 1 (count source-ids)) [name source-ids])))
+                   (group-by :name results))]
+    (is (= 80 (count results)) "broad indexed query reaches the result cap")
+    (is (seq ties) "broad indexed query contains visible duplicate-name ties")
+    (doseq [[name expected] ties]
+      (is (= expected (ids (filterv #(= name (:name %)) results)))
+          (str (pr-str name) " retains source order in broad search")))
+    (doseq [group (:categories (event "start" {}))]
+      (let [filtered (:results (event "category" {:group group}))
+            filtered-ids (set (ids filtered))]
+        (doseq [[name _] ties
+                :let [expected (ids (filterv #(and (= name (:name %))
+                                                   (contains? filtered-ids (:id %))) catalog))]
+                :when (< 1 (count expected))]
+          (is (= expected (ids (filterv #(= name (:name %)) filtered)))
+              (str group " / " (pr-str name) " retains source order")))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
