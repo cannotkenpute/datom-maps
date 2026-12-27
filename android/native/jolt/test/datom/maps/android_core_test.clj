@@ -1080,6 +1080,27 @@
         (is (= initial reapplied)
             "clearing and reapplying the chip restores the exact category window")))))
 
+(deftest broad-search-replacement-preserves-each-category-window
+  ;; The replacement/cap invariant applies to every chip, not just the health
+  ;; fixture above. Cache each broad-search window, replace with a shorter query,
+  ;; then ensure the broad query rebuilds each category's exact ordered prefix.
+  (is (= 0 (core/start places-path search-path)))
+  (event "search" {"query" "e"})
+  (let [windows (mapv (fn [group]
+                        [group (ids (:results (event "category" {"group" group})))])
+                      (:categories (event "start" {})))
+        capped (filterv #(= 80 (count (second %))) windows)]
+    (is (seq capped) "the broad query reaches category-specific caps")
+    (event "search" {"query" "tea"})
+    (doseq [[group _] capped]
+      (let [shorter (ids (:results (event "category" {"group" group})))]
+        (is (< (count shorter) 80)
+            (str group " replacement query is shorter than its broad window"))))
+    (event "search" {"query" "e"})
+    (doseq [[group expected] windows]
+      (is (= expected (ids (:results (event "category" {"group" group}))))
+          (str group " restores its exact ordered category window")))))
+
 (deftest reordered-multiword-search-keeps-category-order-identical
   ;; Search terms are an unordered AND in the web index. Reversing a multiword
   ;; query must preserve each category's complete ordered result projection.
