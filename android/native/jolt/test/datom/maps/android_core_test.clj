@@ -1293,6 +1293,24 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "punctuation ordering does not depend on source catalog order")))
 
+(deftest synthetic-category-digit-and-accent-order-matches-web-collation
+  ;; Browser localeCompare oracle (default ICU options, numeric=false): digit
+  ;; runs compare lexically, while accents break ties after the primary key.
+  (let [labels ["Cafe 2" "Cafe 10" "Café 2" "Cafe 02" "Cafe 1" "Café 10"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:digit:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["Cafe 02" "Cafe 1" "Cafe 10" "Café 10" "Cafe 2" "Café 2"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "digit and accent ordering does not depend on catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
