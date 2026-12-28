@@ -1329,6 +1329,24 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "space and NBSP ordering does not depend on catalog insertion order")))
 
+(deftest synthetic-category-case-and-accent-ties-match-web-collation
+  ;; Default browser localeCompare uses accents as secondary and case as
+  ;; tertiary weights; keep their precedence explicit for category labels.
+  (let [labels ["Á" "A" "á" "a"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:case:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["a" "A" "á" "Á"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "case/accent ordering does not depend on catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))

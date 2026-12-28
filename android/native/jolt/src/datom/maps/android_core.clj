@@ -52,7 +52,11 @@
   (apply str (map #(if (Character/isUpperCase %) (char 2) (char 1)) s)))
 
 (defn- name-key [s]
-  [(primary-key s) (decompose (str/lower-case s)) (case-key s) s])
+  ;; Compare accent weights before case weights, matching default localeCompare
+  ;; (accent is secondary, case is tertiary).
+  [(primary-key s)
+   (str/replace (decompose (str/lower-case s)) #"[^\p{M}]" "")
+   (case-key s) s])
 
 (defn- place-valid? [{:strs [id name lat lon category_group] :as place}]
   (and (map? place) (string? id) (not (empty? id)) (string? name)
