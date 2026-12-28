@@ -1311,6 +1311,24 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "digit and accent ordering does not depend on catalog insertion order")))
 
+(deftest synthetic-category-nbsp-order-matches-web-collation
+  ;; The browser collator distinguishes ordinary space from NBSP while keeping
+  ;; both before word characters. Keep this boundary explicit for chip labels.
+  (let [labels ["A\u00A0B" "A_B" "A B"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:space:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["A B" "A\u00A0B" "A_B"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "space and NBSP ordering does not depend on catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))

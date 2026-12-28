@@ -36,7 +36,7 @@
 ;; accents (secondary) and case (tertiary) break ties; the raw name settles any
 ;; residual tie.
 (def ^:private variable-order
-  (zipmap " _-－–,:!.'’()/&#•`+|" (range)))
+  (zipmap " \u00A0_-－–,:!.'’()/&#•`+|" (range)))
 
 (defn- primary-char [c]
   (cond
