@@ -1347,6 +1347,18 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "case/accent ordering does not depend on catalog insertion order")))
 
+(deftest canonical-equivalent-name-keys-preserve-stable-order
+  ;; localeCompare treats composed and decomposed spellings as equivalent.
+  ;; The stable sort must keep their source order rather than use raw codepoints.
+  (let [name-key (var-get #'datom.maps.android-core/name-key)
+        composed "Å"
+        decomposed "Å"
+        labels [composed "A" decomposed]]
+    (is (= (name-key composed) (name-key decomposed))
+        "canonical equivalents have identical collation keys")
+    (is (= ["A" composed decomposed] (vec (sort-by name-key labels)))
+        "collation-equivalent spellings retain their input order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))

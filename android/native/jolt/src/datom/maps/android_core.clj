@@ -33,8 +33,8 @@
 ;; strings because Jolt's vector `compare` is length-first (unsafe for the
 ;; differing-length names): variable characters (space and punctuation) map to
 ;; control chars below digits, in DUCET order; digits sort before letters;
-;; accents (secondary) and case (tertiary) break ties; the raw name settles any
-;; residual tie.
+;; accents (secondary) and case (tertiary) break ties; collation-equivalent
+;; spellings remain tied so stable sorting preserves source order.
 (def ^:private variable-order
   (zipmap " \u00A0_-－–,:!.'’()/&#•`+|" (range)))
 
@@ -56,7 +56,7 @@
   ;; (accent is secondary, case is tertiary).
   [(primary-key s)
    (str/replace (decompose (str/lower-case s)) #"[^\p{M}]" "")
-   (case-key s) s])
+   (case-key (decompose s))])
 
 (defn- place-valid? [{:strs [id name lat lon category_group] :as place}]
   (and (map? place) (string? id) (not (empty? id)) (string? name)
