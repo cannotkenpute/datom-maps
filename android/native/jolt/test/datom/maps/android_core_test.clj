@@ -1563,6 +1563,34 @@
     (is (not-any? #(= "place:test:single-cap-tie:a" %) result-ids)
         "the source-later equal-name record beyond the cap is omitted")))
 
+(deftest synthetic-category-cap-at-single-tie-boundary-keeps-first-source-record
+  ;; Category filtering has its own 80-result cap. If that cap splits an
+  ;; equal-name group, retain the first catalog record, not the lexically
+  ;; smaller ID or a record chosen from the global search window.
+  (let [prefix (mapv (fn [i]
+                       {"id" (str "place:test:category-cap-prefix:" i)
+                        "name" (format "Tea %03d" i)
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (range 79))
+        tied [{"id" "place:test:category-cap-tie:z" "name" "Tea 079"
+               "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+              {"id" "place:test:category-cap-tie:a" "name" "Tea 079"
+               "lat" 0 "lon" 0 "category_group" "Food & Drink"}]
+        places (into prefix tied)
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results (:results (view (assoc (catalog places rows)
+                                       :state {:tab "explore" :query "tea"
+                                               :category "Food & Drink"})))
+        result-ids (mapv #(get % "id") results)]
+    (is (= 80 (count results)) "category result projection reaches its independent cap")
+    (is (= "place:test:category-cap-tie:z" (last result-ids))
+        "the category cap includes the first source tie despite reversed ID order")
+    (is (not-any? #(= "place:test:category-cap-tie:a" %) result-ids)
+        "the source-later equal-name category record falls beyond the cap")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
