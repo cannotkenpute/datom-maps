@@ -910,6 +910,23 @@
     (is (= forward reversed)
         "category order does not depend on source catalog order")))
 
+(deftest synthetic-category-supplementary-symbol-order-is-stable
+  ;; Supplementary-plane symbols must remain distinct sort weights, not collapse
+  ;; to one sentinel when represented as UTF-16 surrogate pairs in the runtime.
+  (let [make-place (fn [id group]
+                     {"id" id "name" group "lat" 0 "lon" 0 "category_group" group})
+        labels ["🧀 Market" "😀 Market" "Food & Drink"]
+        places (mapv (fn [[i label]] (make-place (str "place:test:symbol:" i) label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                    ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        forward (:categories (catalog places rows))
+        reversed (:categories (catalog (vec (reverse places)) (vec (reverse rows))))]
+    (is (= ["Food & Drink" "😀 Market" "🧀 Market"] forward))
+    (is (= forward reversed)
+        "supplementary-symbol category order does not depend on source order")))
+
 (deftest synthetic-category-accent-order-is-stable
   ;; The category comparator uses accent-sensitive secondary weights after its
   ;; accent-folded primary key. Keep this independent of real-catalog labels so
