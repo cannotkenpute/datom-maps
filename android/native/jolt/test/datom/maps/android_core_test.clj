@@ -1425,6 +1425,68 @@
            (mapv #(get % "id") (:results food)))
         "category results are the exact ordered projection of search results")))
 
+(deftest synthetic-search-ordering-collation-boundaries
+  ;; Exercise search ordering over punctuation, case/accent, digits, and
+  ;; canonical Unicode equivalents. Preserve records by ID so equal collation
+  ;; keys cannot be mistaken for duplicate names or silently collapsed.
+  (let [labels ["Cafe 2 tea" "Cafe 10 tea" "Café 2 tea" "Cafe 02 tea"
+                "Cafe 1 tea" "Café 10 tea" "A~B tea" "A=B tea"
+                "A·B tea" "A：B tea" "A:B tea" "A−B tea" "A‐B tea"
+                "A–B tea" "A—B tea" "A B tea" "A B tea" "A&B tea"
+                "A#B tea" "A@B tea" "A_B tea" "A-B tea" "A.B tea"
+                "A/B tea" "A+B tea" "A|B tea" "A’B tea" "A’b tea"
+                "Á tea" "A tea" "A!B tea" "A?B tea" "A;B tea"
+                "A\\B tea" "A*B tea" "A%B tea" "A$B tea" "A^B tea"
+                "A(B tea" "A)B tea" "A{B tea" "A}B tea" "A[B tea"
+                "A]B tea" "A<B tea" "A>B tea" "A€B tea" "A©B tea"
+                "A™B tea" "A§B tea" "A°B tea" "A…B tea" "A\"B tea"
+                "Å tea" "Å tea" "a tea" "á tea"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:search-collation:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        name-key (var-get #'datom.maps.android-core/name-key)
+        reversed-places (vec (reverse places))
+        reversed-rows (vec (reverse rows))
+        results (:results (view (assoc (catalog reversed-places reversed-rows)
+                                       :state {:tab "explore" :query "tea"
+                                               :category ""})))
+        result-ids (mapv #(get % "id") results)
+        expected-ids (mapv #(get % "id")
+                           (sort-by #(name-key (get % "name")) reversed-places))
+        positions (into {} (map-indexed (fn [i place] [(get place "name") i]) results))]
+    (is (= (count labels) (count results)) "every synthetic tea record matches")
+    (is (= expected-ids result-ids)
+        "search output is a stable collation-key ordering of every record")
+    (is (= (name-key "Å tea") (name-key "Å tea"))
+        "canonically equivalent search names share a collation key")
+    (is (< (positions "Å tea") (positions "Å tea"))
+        "canonical-equivalent records retain their reversed source order")
+    ;; Browser-reference order from the existing real-data fixture: punctuation
+    ;; sorts before the later alphabetic names; this guards the search path too.
+    (let [projection-places [{"id" "place:test:web:abacus" "name" "Abacus tea"
+                              "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+                             {"id" "place:test:web:pipe" "name" "A|X tea"
+                              "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+                             {"id" "place:test:web:hyphen" "name" "A-best tea"
+                              "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+                             {"id" "place:test:web:space" "name" "A Cup Of Tea"
+                              "lat" 0 "lon" 0 "category_group" "Food & Drink"}]
+          projection-rows (mapv (fn [place]
+                                 ["tea" "Food & Drink" "" "" (get place "id")])
+                               projection-places)
+          projected (:results (view (assoc (catalog projection-places projection-rows)
+                                           :state {:tab "explore" :query "tea"
+                                                   :category ""})))]
+      (is (= ["place:test:web:space" "place:test:web:hyphen"
+              "place:test:web:pipe" "place:test:web:abacus"]
+             (mapv #(get % "id") projected))
+          "search punctuation ordering matches the browser-reference boundary"))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
