@@ -456,7 +456,7 @@
   ;; For narrow queries, every matching place fits in the result window. Each
   ;; category result must therefore be an ordered subsequence of the same
   ;; query's unfiltered web-ordered results, including for query-specific ties.
-  (doseq [q ["tea" "bank" "hotel"]]
+  (doseq [q ["tea" "bank" "hotel" "sang kee"]]
     (is (= 0 (core/start places-path search-path)))
     (let [all-results (:results (event "search" {:query q}))
           all-ids (ids all-results)]
