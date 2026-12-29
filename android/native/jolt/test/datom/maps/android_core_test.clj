@@ -1618,6 +1618,31 @@
            (mapv #(get % "id") (:results filtered)))
         "category filtering happens before the category result cap")))
 
+(deftest synthetic-search-supplementary-symbol-order-matches-browser
+  ;; Browser String.localeCompare keeps unknown supplementary symbols distinct
+  ;; and after the ASCII punctuation boundary instead of treating them as ties.
+  (let [labels ["A😀 Tea" "A😁 Tea" "A! Tea" "A# Tea" "A Tea"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:unicode-symbol:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        result-ids (fn [places rows]
+                     (mapv #(get % "id")
+                           (:results (view (assoc (catalog places rows)
+                                                  :state {:tab "explore" :query "tea"
+                                                          :category ""})))))]
+    (is (= ["place:test:unicode-symbol:4" "place:test:unicode-symbol:2"
+            "place:test:unicode-symbol:3" "place:test:unicode-symbol:0"
+            "place:test:unicode-symbol:1"]
+           (result-ids places rows)))
+    (is (= (result-ids places rows)
+           (result-ids (vec (reverse places)) (vec (reverse rows))))
+        "supplementary symbol ordering does not depend on source catalog order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))

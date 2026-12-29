@@ -46,7 +46,10 @@
     (contains? variable-order c) (char (inc (variable-order c)))
     (Character/isDigit c) c
     (Character/isLetter c) c
-    :else (char 21)))
+    ;; Preserve unknown Unicode code units as distinct weights. A shared low
+    ;; sentinel made emoji/symbol names compare equal and retain source order,
+    ;; unlike the browser's localeCompare ordering.
+    :else c))
 
 (defn- primary-key [s]
   (apply str (map primary-char (unaccent (str/lower-case s)))))
