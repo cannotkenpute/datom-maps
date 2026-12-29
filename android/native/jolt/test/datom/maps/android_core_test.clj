@@ -1360,12 +1360,15 @@
         "collation-equivalent spellings retain their input order")))
 
 (deftest synthetic-category-extended-punctuation-order-matches-browser
-  ;; Captured from the browser's default String.localeCompare. These symbols
-  ;; were previously collapsed to one fallback weight, making ties source-order
-  ;; dependent rather than matching the web's punctuation sequence.
+  ;; Captured from the browser's default String.localeCompare. Keep punctuation
+  ;; weights distinct: otherwise symbols sharing the fallback weight retain
+  ;; source order instead of matching the web's collation.
   (let [labels ["A~B" "A=B" "A·B" "A：B" "A:B" "A−B" "A‐B" "A–B" "A—B"
                 "A\u00A0B" "A B" "A&B" "A#B" "A@B" "A_B" "A-B"
-                "A.B" "A/B" "A+B" "A|B" "A’B" "A’b" "Á" "A"]
+                "A.B" "A/B" "A+B" "A|B" "A’B" "A’b" "Á" "A"
+                "A!B" "A?B" "A;B" "A\\B" "A*B" "A%B" "A$B" "A^B"
+                "A(B" "A)B" "A{B" "A}B" "A[B" "A]B" "A<B" "A>B"
+                "A€B" "A©B" "A™B" "A§B" "A°B" "A…B" "A\"B"]
         make-place (fn [i group]
                      {"id" (str "place:test:extended-punct:" i) "name" group
                       "lat" 0 "lon" 0 "category_group" group})
@@ -1375,8 +1378,11 @@
                      ["" (get place "category_group") "" "" (get place "id")]) places)
         catalog (var-get #'datom.maps.android-core/catalog)
         expected ["A" "Á" "A B" "A\u00A0B" "A_B" "A-B" "A‐B" "A–B"
-                  "A—B" "A:B" "A：B" "A.B" "A·B" "A’b" "A’B" "A@B"
-                  "A/B" "A&B" "A#B" "A+B" "A=B" "A|B" "A~B" "A−B"]]
+                  "A—B" "A;B" "A:B" "A：B" "A!B" "A?B" "A…B" "A.B"
+                  "A·B" "A’b" "A’B" "A\"B" "A(B" "A)B" "A[B" "A]B"
+                  "A{B" "A}B" "A§B" "A@B" "A*B" "A/B" "A\\B" "A&B"
+                  "A#B" "A%B" "A^B" "A°B" "A©B" "A+B" "A<B" "A=B"
+                  "A>B" "A|B" "A~B" "A−B" "A$B" "A€B" "A™B"]]
     (is (= expected (:categories (catalog places rows))))
     (is (= expected
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
