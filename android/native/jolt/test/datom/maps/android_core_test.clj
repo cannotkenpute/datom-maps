@@ -1507,6 +1507,34 @@
            (mapv #(get % "id") results))
         "cap is applied to the web-ordered results, independent of source order")))
 
+(deftest synthetic-search-cap-keeps-source-order-for-boundary-ties
+  ;; When the cap cuts through an equal-name group, stable web sorting keeps
+  ;; the source-order prefix; IDs must not become a hidden tie-breaker.
+  (let [prefix (mapv (fn [i]
+                       {"id" (str "place:test:cap-prefix:" i)
+                        "name" (format "Tea %03d" i)
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (range 78))
+        tied (mapv (fn [id]
+                    {"id" (str "place:test:cap-tie:" id)
+                     "name" "Tea 078"
+                     "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                  ["z" "a" "m" "b"])
+        places (into prefix tied)
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results (:results (view (assoc (catalog places rows)
+                                       :state {:tab "explore" :query "tea"
+                                               :category ""})))
+        result-ids (mapv #(get % "id") results)]
+    (is (= 80 (count results)) "synthetic tie fixture reaches the result cap")
+    (is (= (into (mapv #(str "place:test:cap-prefix:" %) (range 78))
+                 ["place:test:cap-tie:z" "place:test:cap-tie:a"])
+           result-ids)
+        "the cap retains the first two equal-name records in source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
