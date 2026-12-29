@@ -1399,6 +1399,32 @@
     (is (= names (vec (sort-by name-key names)))
         "the entire visible search window is in canonical name order")))
 
+(deftest synthetic-search-category-projection-keeps-web-order
+  ;; Exercise the real view projection with a compact web-collation fixture.
+  ;; Search matching and category filtering must not replace the name order key
+  ;; with source order or category-local ordering.
+  (let [labels ["Abacus tea" "A|X tea" "A-best tea" "A Cup Of Tea"]
+        groups ["Shopping" "Food & Drink" "Shopping" "Food & Drink"]
+        places (mapv (fn [[i label group]]
+                       {"id" (str "place:test:projection:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" group})
+                     (map vector (range) labels groups))
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        initial (view (assoc (catalog places rows)
+                             :state {:tab "explore" :query "tea" :category ""}))
+        food (view (assoc (catalog places rows)
+                          :state {:tab "explore" :query "tea"
+                                  :category "Food & Drink"}))]
+    (is (= ["place:test:projection:3" "place:test:projection:2"
+            "place:test:projection:1" "place:test:projection:0"]
+           (mapv #(get % "id") (:results initial))))
+    (is (= ["place:test:projection:3" "place:test:projection:1"]
+           (mapv #(get % "id") (:results food)))
+        "category results are the exact ordered projection of search results")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
