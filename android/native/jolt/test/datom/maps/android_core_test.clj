@@ -1591,6 +1591,33 @@
     (is (not-any? #(= "place:test:category-cap-tie:a" %) result-ids)
         "the source-later equal-name category record falls beyond the cap")))
 
+(deftest synthetic-category-filter-precedes-global-search-cap
+  ;; A target-category match after the global first 80 must still be visible:
+  ;; the web filters by category before sorting/capping that category's window.
+  (let [other-category (mapv (fn [i]
+                               {"id" (str "place:test:pre-cap:other:" i)
+                                "name" (format "Tea %03d" i)
+                                "lat" 0 "lon" 0 "category_group" "Shopping"})
+                             (range 80))
+        target {"id" "place:test:pre-cap:target" "name" "Tea 080"
+                "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+        places (conj other-category target)
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        global (view (assoc (catalog places rows)
+                            :state {:tab "explore" :query "tea" :category ""}))
+        filtered (view (assoc (catalog places rows)
+                              :state {:tab "explore" :query "tea"
+                                      :category "Food & Drink"}))]
+    (is (= 80 (count (:results global))) "global search reaches its first-80 cap")
+    (is (not-any? #(= "place:test:pre-cap:target" (get % "id")) (:results global))
+        "the target-category match lies beyond the global cap")
+    (is (= ["place:test:pre-cap:target"]
+           (mapv #(get % "id") (:results filtered)))
+        "category filtering happens before the category result cap")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
