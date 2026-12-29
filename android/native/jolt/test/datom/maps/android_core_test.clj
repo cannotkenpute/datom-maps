@@ -1535,6 +1535,34 @@
            result-ids)
         "the cap retains the first two equal-name records in source order")))
 
+(deftest synthetic-search-cap-at-single-tie-boundary-keeps-first-source-record
+  ;; Put a two-record equal-name group exactly across positions 80/81. The
+  ;; renderer must retain only the first source record, even though its ID sorts
+  ;; after the omitted record's ID; this pins stable tie behavior at the cap.
+  (let [prefix (mapv (fn [i]
+                       {"id" (str "place:test:single-cap-prefix:" i)
+                        "name" (format "Tea %03d" i)
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (range 79))
+        tied [{"id" "place:test:single-cap-tie:z" "name" "Tea 079"
+               "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+              {"id" "place:test:single-cap-tie:a" "name" "Tea 079"
+               "lat" 0 "lon" 0 "category_group" "Food & Drink"}]
+        places (into prefix tied)
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results (:results (view (assoc (catalog places rows)
+                                       :state {:tab "explore" :query "tea"
+                                               :category ""})))
+        result-ids (mapv #(get % "id") results)]
+    (is (= 80 (count results)) "single-tie boundary reaches the result cap")
+    (is (= "place:test:single-cap-tie:z" (last result-ids))
+        "the cap includes the first source tie and omits the later tie despite ID order")
+    (is (not-any? #(= "place:test:single-cap-tie:a" %) result-ids)
+        "the source-later equal-name record beyond the cap is omitted")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
