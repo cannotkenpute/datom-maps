@@ -1388,6 +1388,17 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "extended punctuation ordering is independent of source catalog order")))
 
+(deftest broad-search-results-remain-name-ordered
+  ;; Check the complete capped window, not just captured prefixes. This guards
+  ;; the ordering contract when a broad indexed query crosses the 80-result cap.
+  (is (= 0 (core/start places-path search-path)))
+  (let [results (:results (event "search" {"query" "e"}))
+        names (mapv :name results)
+        name-key (var-get #'datom.maps.android-core/name-key)]
+    (is (= 80 (count results)) "broad query exercises the capped result window")
+    (is (= names (vec (sort-by name-key names)))
+        "the entire visible search window is in canonical name order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
