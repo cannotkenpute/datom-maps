@@ -1487,6 +1487,26 @@
              (mapv #(get % "id") projected))
           "search punctuation ordering matches the browser-reference boundary"))))
 
+(deftest synthetic-search-cap-applies-after-web-name-ordering
+  ;; A reversed source catalog must still return the browser-ordered first 80,
+  ;; rather than whichever records happened to appear first in source order.
+  (let [places (mapv (fn [i]
+                       {"id" (str "place:test:search-cap:" i)
+                        "name" (format "Tea place %03d" i)
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (reverse (range 85)))
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results (:results (view (assoc (catalog places rows)
+                                       :state {:tab "explore" :query "tea"
+                                               :category ""})))]
+    (is (= 80 (count results)) "search keeps the renderer's 80-result cap")
+    (is (= (mapv #(str "place:test:search-cap:" %) (range 80))
+           (mapv #(get % "id") results))
+        "cap is applied to the web-ordered results, independent of source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
