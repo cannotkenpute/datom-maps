@@ -1660,6 +1660,19 @@
            (result-ids (vec (reverse places)) (vec (reverse rows))))
         "supplementary symbol ordering does not depend on source catalog order")))
 
+(deftest synthetic-multiplication-division-order-matches-browser-collation
+  ;; Browser localeCompare places division sign before multiplication sign,
+  ;; with both before less-than. These symbols exposed a native code-point fallback.
+  (let [labels ["A×B" "A<B" "A÷B"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:math-symbol:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)]
+    (is (= ["A÷B" "A×B" "A<B"] (:categories (catalog places rows))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
