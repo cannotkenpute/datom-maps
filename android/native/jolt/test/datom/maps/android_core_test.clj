@@ -1687,6 +1687,23 @@
     (is (= expected-ids (search-ids (vec (reverse places)) (vec (reverse rows))))
         "search math-symbol ordering is independent of source catalog order")))
 
+(deftest synthetic-category-priority-and-locale-order-are-independent
+  ;; Priority groups stay first in the product-defined sequence. Remaining
+  ;; groups use the same punctuation-sensitive name collation as search.
+  (let [groups ["Zebra" "Food & Drink" "A×B" "Shopping" "A<B" "A÷B"]
+        places (mapv (fn [[i group]]
+                       {"id" (str "place:test:category-order:" i)
+                        "name" (str "Cafe " i) "lat" 0 "lon" 0
+                        "category_group" group})
+                     (map-indexed vector groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["Food & Drink" "Shopping" "A÷B" "A×B" "A<B" "Zebra"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "category ordering is independent of catalog source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
