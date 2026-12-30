@@ -948,6 +948,33 @@
     (is (= forward reversed)
         "reversing the source does not collapse distinct supplementary symbols")))
 
+(deftest supplementary-symbol-order-survives-category-projection
+  ;; Filtering must project the already-collated search sequence without
+  ;; collapsing supplementary code points or reordering equal category members.
+  (let [places [{"id" "place:test:symbol:cheese" "name" "🧀 Market tea"
+                 "lat" 0 "lon" 0 "category_group" "Shopping"}
+                {"id" "place:test:symbol:grin" "name" "😀 Market tea"
+                 "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+                {"id" "place:test:symbol:coffee" "name" "☕ Market tea"
+                 "lat" 0 "lon" 0 "category_group" "Shopping"}]
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        make-view (fn [ps rs group]
+                    (:results (view (assoc (catalog ps rs)
+                                           :state {:tab "explore" :query "tea"
+                                                   :category group}))))
+        all (mapv #(get % "id") (make-view places rows ""))
+        shopping (mapv #(get % "id") (make-view places rows "Shopping"))
+        reversed-all (mapv #(get % "id")
+                           (make-view (vec (reverse places)) (vec (reverse rows)) ""))]
+    (is (= ["place:test:symbol:coffee" "place:test:symbol:grin"
+            "place:test:symbol:cheese"] all))
+    (is (= ["place:test:symbol:coffee" "place:test:symbol:cheese"] shopping))
+    (is (= all reversed-all)
+        "supplementary-symbol search order is independent of catalog order")))
+
 (deftest synthetic-category-accent-order-is-stable
   ;; The category comparator uses accent-sensitive secondary weights after its
   ;; accent-folded primary key. Keep this independent of real-catalog labels so
