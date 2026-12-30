@@ -927,6 +927,27 @@
     (is (= forward reversed)
         "supplementary-symbol category order does not depend on source order")))
 
+(deftest synthetic-search-supplementary-symbol-order-is-stable
+  ;; Search names containing supplementary symbols must retain distinct
+  ;; collation weights, independent of catalog insertion order.
+  (let [labels ["🧀 Market tea" "😀 Market tea"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:search-symbol:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Shopping"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["tea" "Shopping" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        state {:tab "explore" :query "tea" :category ""}
+        forward (mapv #(get % "id") (:results (view (assoc (catalog places rows) :state state))))
+        reversed (mapv #(get % "id") (:results (view (assoc (catalog (vec (reverse places))
+                                                                    (vec (reverse rows)))
+                                                        :state state))))]
+    (is (= ["place:test:search-symbol:1" "place:test:search-symbol:0"] forward))
+    (is (= forward reversed)
+        "reversing the source does not collapse distinct supplementary symbols")))
+
 (deftest synthetic-category-accent-order-is-stable
   ;; The category comparator uses accent-sensitive secondary weights after its
   ;; accent-folded primary key. Keep this independent of real-catalog labels so
