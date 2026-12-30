@@ -1752,6 +1752,23 @@
     (is (= expected (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "category ordering is independent of catalog source order")))
 
+(deftest synthetic-category-supplementary-symbol-order-is-stable
+  ;; Verify browser locale ordering for supplementary-plane labels, including
+  ;; independence from the catalog's insertion order.
+  (let [groups ["Cafe 😀" "Cafe 🧡" "Cafe 😁"]
+        places (mapv (fn [[i group]]
+                       {"id" (str "place:test:category-emoji:" i)
+                        "name" (str "Cafe " i) "lat" 0 "lon" 0
+                        "category_group" group})
+                     (map-indexed vector groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["Cafe 😀" "Cafe 😁" "Cafe 🧡"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "supplementary category order is independent of source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
