@@ -1663,15 +1663,29 @@
 (deftest synthetic-multiplication-division-order-matches-browser-collation
   ;; Browser localeCompare places division sign before multiplication sign,
   ;; with both before less-than. These symbols exposed a native code-point fallback.
+  ;; Cover both renderer-facing paths: category chips and sorted search results.
   (let [labels ["A×B" "A<B" "A÷B"]
         places (mapv (fn [[i label]]
                        {"id" (str "place:test:math-symbol:" i) "name" label
                         "lat" 0 "lon" 0 "category_group" label})
                      (map-indexed vector labels))
         rows (mapv (fn [place]
-                     ["" (get place "category_group") "" "" (get place "id")]) places)
-        catalog (var-get #'datom.maps.android-core/catalog)]
-    (is (= ["A÷B" "A×B" "A<B"] (:categories (catalog places rows))))))
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        expected-names ["A÷B" "A×B" "A<B"]
+        expected-ids ["place:test:math-symbol:2"
+                      "place:test:math-symbol:0"
+                      "place:test:math-symbol:1"]
+        search-ids (fn [places rows]
+                     (mapv #(get % "id")
+                           (:results (view (assoc (catalog places rows)
+                                                  :state {:tab "explore" :query "tea"
+                                                          :category ""})))))]
+    (is (= expected-names (:categories (catalog places rows))))
+    (is (= expected-ids (search-ids places rows)))
+    (is (= expected-ids (search-ids (vec (reverse places)) (vec (reverse rows))))
+        "search math-symbol ordering is independent of source catalog order")))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
