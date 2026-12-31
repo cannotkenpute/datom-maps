@@ -2026,6 +2026,30 @@
     (is (= (mapv #(str "place:test:interleaved:" (inc (* 2 %))) (range 80)) shopping-ids)
         "shopping results are the ordered first 80 odd-numbered records")))
 
+(deftest interleaved-category-caps-keep-multiword-search-order
+  ;; Combine multiword matching with independently capped category projections:
+  ;; each category must get its own first-80 window from the ordered matches.
+  (let [places (mapv (fn [i]
+                       {"id" (str "place:test:interleaved-query:" i)
+                        "name" (format "Tea place %03d bank" i)
+                        "lat" 0 "lon" 0
+                        "category_group" (if (even? i) "Food & Drink" "Shopping")})
+                     (range 170))
+        rows (mapv (fn [place]
+                     ["bank tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        result-ids (fn [query group]
+                     (mapv #(get % "id")
+                           (:results (view (assoc (catalog places rows)
+                                                  :state {:tab "explore" :query query
+                                                          :category group})))))]
+    (doseq [[group multiplier offset] [["Food & Drink" 2 0] ["Shopping" 2 1]]]
+      (let [expected (mapv #(str "place:test:interleaved-query:" (+ offset (* multiplier %)))
+                           (range 80))]
+        (is (= expected (result-ids "bank tea" group))
+            (str group " multiword search has its independent ordered cap"))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
