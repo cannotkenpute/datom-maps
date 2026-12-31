@@ -1786,6 +1786,39 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "collation-equivalent category labels retain first-seen order")))
 
+(deftest mixed-case-accent-search-order-survives-category-projection
+  ;; Category chip fixtures cover accent/case collation, but the renderer-facing
+  ;; search projection must use the same secondary-accent then tertiary-case
+  ;; weights. Keep a mixed-category fixture so filtering cannot mask that order.
+  (let [places [{"id" "place:test:case-accent:upper-accent" "name" "Á tea"
+                 "lat" 0 "lon" 0 "category_group" "Shopping"}
+                {"id" "place:test:case-accent:lower" "name" "a tea"
+                 "lat" 0 "lon" 0 "category_group" "Food & Drink"}
+                {"id" "place:test:case-accent:upper" "name" "A tea"
+                 "lat" 0 "lon" 0 "category_group" "Shopping"}
+                {"id" "place:test:case-accent:lower-accent" "name" "á tea"
+                 "lat" 0 "lon" 0 "category_group" "Food & Drink"}]
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results-for (fn [ps rs group]
+                      (:results (view (assoc (catalog ps rs)
+                                             :state {:tab "explore" :query "tea"
+                                                     :category group}))))
+        ids-for (fn [ps rs group]
+                  (mapv #(get % "id") (results-for ps rs group)))
+        expected ["place:test:case-accent:lower" "place:test:case-accent:upper"
+                  "place:test:case-accent:lower-accent"
+                  "place:test:case-accent:upper-accent"]]
+    (is (= expected (ids-for places rows "")))
+    (is (= ["place:test:case-accent:lower" "place:test:case-accent:lower-accent"]
+           (ids-for places rows "Food & Drink"))
+        "category projection preserves accent-before-case search ordering")
+    (is (= expected
+           (ids-for (vec (reverse places)) (vec (reverse rows)) ""))
+        "distinct collation keys remain ordered when source insertion is reversed")))
+
 (deftest canonical-equivalent-search-names-keep-source-order-through-category-projection
   ;; The browser collator treats composed/decomposed accents as equivalent.
   ;; Search sorting must therefore be stable, and category filtering must retain
