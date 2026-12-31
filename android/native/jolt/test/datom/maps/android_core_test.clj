@@ -1471,6 +1471,24 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "extended punctuation ordering is independent of source catalog order")))
 
+(deftest browser-symbol-boundaries-match-localecompare
+  ;; Browser oracle: previously-unmapped variable symbols compare after '$'
+  ;; in the native fallback although ICU places them before '^' and '$'.
+  (let [symbols ["‰" "•" "※" "^" "°" "©" "←" "→" "+" "÷" "×"
+                 "<" "=" ">" "|" "~" "−" "$" "€" "™"]
+        labels (mapv #(str "A" %) symbols)
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:browser-symbol:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)]
+    (is (= labels (:categories (catalog places rows))))
+    (is (= labels
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "browser symbol order is independent of source catalog order")))
+
 (deftest broad-search-results-remain-name-ordered
   ;; Check the complete capped window, not just captured prefixes. This guards
   ;; the ordering contract when a broad indexed query crosses the 80-result cap.

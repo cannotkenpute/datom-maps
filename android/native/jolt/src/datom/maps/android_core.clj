@@ -39,7 +39,7 @@
   ;; Captured from the browser's default localeCompare punctuation order. Keep
   ;; distinct symbols at distinct primary weights; collapsing unknown symbols
   ;; into one sentinel incorrectly leaves their order dependent on source data.
-  (zipmap "\u0085 \u3000\u00A0\u2007\u202F\u200B\u2060_-‐–—;:：!?…,.·'’\"()[]{}§@*/\\&#%^°©+÷×<=>|~−$€™" (range)))
+  (zipmap "\u0085 \u3000\u00A0\u2007\u202F\u200B\u2060_-‐–—;:：!?…,.·'’\"()[]{}§@*/\\&#%‰•※^°©←→+÷×<=>|~−$€™" (range)))
 
 (defn- primary-char [c]
   (cond
