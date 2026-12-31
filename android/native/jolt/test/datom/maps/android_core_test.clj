@@ -436,6 +436,22 @@
         (is (= expected (:categories replaced))
             (str query " replacement preserves category chip order"))))))
 
+(deftest category-chip-order-survives-map-and-navigation-events
+  ;; Map movement, selection, sharing, and tab changes must not reconstruct
+  ;; category chips from a transient viewport/result subset.
+  (is (= 0 (core/start places-path search-path)))
+  (let [expected (:categories (event "start" {}))]
+    (doseq [[type payload] [["search" {"query" "tea"}]
+                            ["viewport" {"south" 39.94 "west" -75.17
+                                         "north" 39.97 "east" -75.14}]
+                            ["select" {"id" sang-kee}]
+                            ["share" {"id" sang-kee}]
+                            ["nav" {"tab" "you"}]
+                            ["nav" {"tab" "contribute"}]
+                            ["dismiss" {}]]]
+      (is (= expected (:categories (event type payload)))
+          (str type " preserves canonical category chip order")))))
+
 (deftest category-chip-order-survives-query-replacement-under-active-filter
   ;; Replacing a query while a chip is selected must keep the canonical chip
   ;; sequence intact, not rebuild it from the active category's result subset.
