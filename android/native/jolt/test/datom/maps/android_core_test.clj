@@ -1156,6 +1156,35 @@
           (is (= expected (ids (filterv #(= name (:name %)) results)))
               (str group " / " (pr-str name) " follows catalog order at its own cap")))))))
 
+(deftest equal-name-order-is-stable-at-search-and-category-caps
+  ;; Put equal-name records on both sides of the 80-result boundary with IDs
+  ;; deliberately unrelated to source order. Stable browser sorting must retain
+  ;; source order before each independent global/category cap is applied.
+  (let [places (mapv (fn [i]
+                       {"id" (str "place:test:cap:" (- 99 i))
+                        "name" "Same Name" "lat" 0 "lon" 0
+                        "category_group" (if (even? i) "Food & Drink" "Shopping")})
+                     (range 90))
+        rows (mapv (fn [place]
+                     ["same" (get place "category_group") "" "" (get place "id")])
+                   places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results-for (fn [group]
+                      (:results (view (assoc (catalog places rows)
+                                             :state {:tab "explore" :query "same"
+                                                     :category group}))))
+        ids-for (fn [group] (mapv #(get % "id") (results-for group)))]
+    (is (= (mapv #(str "place:test:cap:" (- 99 %)) (range 80))
+           (ids-for ""))
+        "global first-80 window preserves source order across equal-name ties")
+    (is (= (mapv #(str "place:test:cap:" (- 99 (* 2 %))) (range 45))
+           (ids-for "Food & Drink"))
+        "category window independently caps after stable ordered filtering")
+    (is (= (mapv #(str "place:test:cap:" (- 98 (* 2 %))) (range 45))
+           (ids-for "Shopping"))
+        "interleaved category ties preserve their source-relative order")))
+
 (deftest repeated-query-category-transitions-keep-identical-order
   ;; Reapplying the same query/category after switching chips must reproduce
   ;; the exact ordered result window, including ordering across equal names.
