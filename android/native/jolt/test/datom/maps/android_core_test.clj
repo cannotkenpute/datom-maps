@@ -1929,6 +1929,31 @@
         (is (= expected actual)
             "category chip separator ordering matches browser localeCompare")))))
 
+(deftest newly-mapped-symbol-search-order-matches-browser
+  ;; Keep the symbols added to the fallback collation table covered in the
+  ;; renderer-facing search projection, not only in category-chip sorting.
+  (let [labels ["A‰ tea" "A• tea" "A※ tea" "A^ tea" "A° tea"
+                "A© tea" "A← tea" "A→ tea" "A+ tea"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:mapped-symbol:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        ids-for (fn [ps rs]
+                  (mapv #(get % "id")
+                        (:results (view (assoc (catalog ps rs)
+                                               :state {:tab "explore" :query "tea"
+                                                       :category ""})))))]
+    (is (= (mapv #(str "place:test:mapped-symbol:" %) (range 9))
+           (ids-for places rows))
+        "mapped punctuation weights follow the captured browser order")
+    (is (= (ids-for places rows)
+           (ids-for (vec (reverse places)) (vec (reverse rows))))
+        "mapped-symbol search order is independent of source catalog order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
