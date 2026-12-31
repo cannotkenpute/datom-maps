@@ -1999,6 +1999,33 @@
            (ids-for (vec (reverse places)) (vec (reverse rows))))
         "mixed punctuation ordering is independent of source catalog order")))
 
+(deftest interleaved-category-caps-keep-independent-name-order
+  ;; Interleave two categories in source order so each category's own first-80
+  ;; window must be rebuilt from canonical name order, not source order or the
+  ;; global first-80 slice.
+  (let [places (mapv (fn [i]
+                       {"id" (str "place:test:interleaved:" i)
+                        "name" (format "Tea place %03d" i)
+                        "lat" 0 "lon" 0
+                        "category_group" (if (even? i) "Food & Drink" "Shopping")})
+                     (range 170))
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        state-for (fn [group]
+                    (view (assoc (catalog places rows)
+                                 :state {:tab "explore" :query "tea"
+                                         :category group})))
+        food-ids (mapv #(get % "id") (:results (state-for "Food & Drink")))
+        shopping-ids (mapv #(get % "id") (:results (state-for "Shopping")))]
+    (is (= 80 (count food-ids)) "food category has its own capped window")
+    (is (= 80 (count shopping-ids)) "shopping category has its own capped window")
+    (is (= (mapv #(str "place:test:interleaved:" (* 2 %)) (range 80)) food-ids)
+        "food results are the ordered first 80 even-numbered records")
+    (is (= (mapv #(str "place:test:interleaved:" (inc (* 2 %))) (range 80)) shopping-ids)
+        "shopping results are the ordered first 80 odd-numbered records")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
