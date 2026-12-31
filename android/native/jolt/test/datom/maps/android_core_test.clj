@@ -1394,6 +1394,24 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "space and NBSP ordering does not depend on catalog insertion order")))
 
+(deftest synthetic-category-unicode-separator-order-matches-browser
+  ;; Browser localeCompare places NEL before ordinary space, then zero-width
+  ;; space and word joiner. Keep these distinct from unknown code-point order.
+  (let [labels ["A\u2060B" "A\u200BB" "A B" "A\u0085B"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:unicode-separator:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["A\u0085B" "A B" "A\u200BB" "A\u2060B"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "Unicode separator order does not depend on catalog insertion order")))
+
 (deftest synthetic-category-case-and-accent-ties-match-web-collation
   ;; Default browser localeCompare uses accents as secondary and case as
   ;; tertiary weights; keep their precedence explicit for category labels.
