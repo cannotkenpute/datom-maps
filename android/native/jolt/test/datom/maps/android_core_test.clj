@@ -1786,6 +1786,37 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "collation-equivalent category labels retain first-seen order")))
 
+(deftest canonical-equivalent-search-names-keep-source-order-through-category-projection
+  ;; The browser collator treats composed/decomposed accents as equivalent.
+  ;; Search sorting must therefore be stable, and category filtering must retain
+  ;; that exact order rather than introduce an ID or normalization tie-break.
+  (let [places [{"id" "place:test:canonical:z" "name" "Café tea" "lat" 0 "lon" 0
+                 "category_group" "Shopping"}
+                {"id" "place:test:canonical:a" "name" "Café tea" "lat" 0 "lon" 0
+                 "category_group" "Food & Drink"}
+                {"id" "place:test:canonical:m" "name" "Cafe tea" "lat" 0 "lon" 0
+                 "category_group" "Shopping"}]
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results-for (fn [ps rs group]
+                      (:results (view (assoc (catalog ps rs)
+                                             :state {:tab "explore" :query "tea"
+                                                     :category group}))))
+        all-ids (mapv #(get % "id") (results-for places rows ""))
+        food-ids (mapv #(get % "id") (results-for places rows "Food & Drink"))
+        reversed-all (mapv #(get % "id")
+                           (results-for (vec (reverse places)) (vec (reverse rows)) ""))]
+    (is (= ["place:test:canonical:m" "place:test:canonical:z"
+            "place:test:canonical:a"] all-ids)
+        "canonical equivalents keep catalog order after the distinct Cafe name")
+    (is (= ["place:test:canonical:a"] food-ids)
+        "category projection retains the matching canonical-equivalent record")
+    (is (= ["place:test:canonical:m" "place:test:canonical:a"
+            "place:test:canonical:z"] reversed-all)
+        "reversing source order reverses only the stable equivalent-name tie")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
