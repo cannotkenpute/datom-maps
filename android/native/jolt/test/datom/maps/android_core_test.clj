@@ -1874,6 +1874,25 @@
     (is (= ids (mapv #(get % "id") reversed-results))
         "distinct Unicode space collation keys ignore catalog insertion order")))
 
+(deftest unicode-space-category-chip-order-matches-browser-collation
+  ;; Category chips share the same locale ordering as names. This separately
+  ;; guards the category projection, including the zero-width format separator.
+  (let [labels ["a\u00A0tea" "a tea" "a\u2007tea" "a\u202Ftea" "a\u2060tea" "a\u3000tea"]
+        places (mapv (fn [i label]
+                       {"id" (str "place:test:category-space:" i) "name" "Tea"
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (range) labels)
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        expected ["a tea" "a\u3000tea" "a\u00A0tea" "a\u2007tea" "a\u202Ftea" "a\u2060tea"]]
+    (doseq [source [places (vec (reverse places))]]
+      (let [source-rows (if (= source places) rows (vec (reverse rows)))
+            actual (:categories (view (catalog source source-rows)))]
+        (is (= expected actual)
+            "category chip separator ordering matches browser localeCompare")))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
