@@ -78,7 +78,8 @@
                               "origin" (get % "source")}
                              %) places)
         by-id (into {} (map (juxt #(get % "id") identity)) places)
-        groups (into #{} (keep #(not-empty (get % "category_group"))) places)]
+        category-groups (vec (distinct (keep #(not-empty (get % "category_group")) places)))
+        groups (set category-groups)]
     (when-not (and (= (count by-id) (count places))
                    (every? true? (map (fn [p r]
                                        (and (vector? r) (= 5 (count r)) (every? string? r)
@@ -90,7 +91,7 @@
      ;; Match the web's priority-first, then `localeCompare` category order.
      ;; The same locale key used for place names handles punctuation, accents,
      ;; and case consistently instead of falling back to code-point ordering.
-     :categories (vec (sort-by #(vector (get category-priority % 99) (name-key %)) groups))
+     :categories (vec (sort-by #(vector (get category-priority % 99) (name-key %)) category-groups))
      :order-keys (mapv #(name-key (get % "name")) places)
      :state (select-keys empty-view [:tab :query :category])}))
 

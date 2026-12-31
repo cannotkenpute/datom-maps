@@ -1769,6 +1769,23 @@
     (is (= expected (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "supplementary category order is independent of source order")))
 
+(deftest synthetic-category-collation-equivalent-labels-keep-first-seen-order
+  ;; Stable browser sorting preserves source order when canonical Unicode
+  ;; spellings compare equal; category collection must not erase that order.
+  (let [groups ["Café" "Café"]
+        places (mapv (fn [[i group]]
+                       {"id" (str "place:test:category-equivalent:" i)
+                        "name" (str "Cafe " i) "lat" 0 "lon" 0
+                        "category_group" group})
+                     (map-indexed vector groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)]
+    (is (= groups (:categories (catalog places rows))))
+    (is (= (vec (reverse groups))
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "collation-equivalent category labels retain first-seen order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
