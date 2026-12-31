@@ -1850,6 +1850,30 @@
             "place:test:canonical:z"] reversed-all)
         "reversing source order reverses only the stable equivalent-name tie")))
 
+(deftest unicode-space-search-order-matches-browser-collation
+  ;; ICU orders separator variants as distinct variable weights, not by raw
+  ;; Unicode code point. Keep an invisible format separator in the same boundary.
+  (let [labels ["a\u00A0tea" "a tea" "a\u2007tea" "a\u202Ftea" "a\u2060tea" "a\u3000tea"]
+        places (mapv (fn [i label]
+                       {"id" (str "place:test:space:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Shopping"})
+                     (range) labels)
+        rows (mapv (fn [place]
+                     ["tea" "Shopping" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results (:results (view (assoc (catalog places rows)
+                                       :state {:tab "explore" :query "tea" :category ""})))
+        ids (mapv #(get % "id") results)
+        reversed-results (:results (view (assoc (catalog (vec (reverse places))
+                                                           (vec (reverse rows)))
+                                                :state {:tab "explore" :query "tea" :category ""})))]
+    (is (= ["place:test:space:1" "place:test:space:5" "place:test:space:0"
+            "place:test:space:2" "place:test:space:3" "place:test:space:4"] ids)
+        "Unicode space variants match the browser's localeCompare ordering")
+    (is (= ids (mapv #(get % "id") reversed-results))
+        "distinct Unicode space collation keys ignore catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
