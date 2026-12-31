@@ -1954,6 +1954,35 @@
            (ids-for (vec (reverse places)) (vec (reverse rows))))
         "mapped-symbol search order is independent of source catalog order")))
 
+(deftest mixed-variable-symbol-search-order-matches-browser
+  ;; Verify the renderer-facing ordering across punctuation families rather
+  ;; than only within the recently added symbol run above.
+  (let [labels ["Tea~shop" "Tea-shop" "Tea_shop" "Tea shop" "Tea/shop"
+                "Tea:shop" "Tea;shop" "Tea,shop" "Tea.shop" "Tea+shop"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:mixed-variable:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["shop" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        ids-for (fn [ps rs]
+                  (mapv #(get % "id")
+                        (:results (view (assoc (catalog ps rs)
+                                               :state {:tab "explore" :query "shop"
+                                                       :category ""})))))]
+    (is (= ["place:test:mixed-variable:3" "place:test:mixed-variable:2"
+            "place:test:mixed-variable:1" "place:test:mixed-variable:6"
+            "place:test:mixed-variable:5" "place:test:mixed-variable:7"
+            "place:test:mixed-variable:8" "place:test:mixed-variable:4"
+            "place:test:mixed-variable:9" "place:test:mixed-variable:0"]
+           (ids-for places rows))
+        "mixed punctuation follows captured browser localeCompare order")
+    (is (= (ids-for places rows)
+           (ids-for (vec (reverse places)) (vec (reverse rows))))
+        "mixed punctuation ordering is independent of source catalog order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
