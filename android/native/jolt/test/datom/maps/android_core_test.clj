@@ -2139,6 +2139,30 @@
                  (ids-for (vec (reverse places)) (vec (reverse rows)) group))
               (str (pr-str group) " reverses only the stable equivalent-name tie")))))))
 
+(deftest unknown-symbol-name-order-is-distinct-and-source-order-independent
+  ;; Unmapped Unicode symbols retain distinct fallback weights rather than
+  ;; collapsing into one stable-sort tie when catalog input order changes.
+  (let [labels ["A😀B" "A🛰B" "A🧭B" "A🪐B"]
+        make-place (fn [i label]
+                     {"id" (str "place:test:unicode-fallback:" i) "name" label
+                      "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        ordered-names (fn [ps rs]
+                        (mapv #(get % "name")
+                              (:results (view (assoc (catalog ps rs)
+                                                     :state {:tab "explore" :query ""
+                                                             :category ""})))))]
+    (is (= 4 (count (set (ordered-names places rows))))
+        "distinct unsupported symbols remain distinct search sort keys")
+    (is (= (ordered-names places rows)
+           (ordered-names (vec (reverse places)) (vec (reverse rows))))
+        "unknown-symbol search ordering does not depend on source catalog order")))
+
 (deftest synthetic-currency-symbol-order-matches-browser-localecompare
   ;; Keep the ICU order for previously unmapped currency symbols explicit;
   ;; native fallback weights must remain distinct and source-order independent.
