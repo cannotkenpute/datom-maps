@@ -2192,6 +2192,27 @@
     (is (= labels (search-names (vec (reverse places)) (vec (reverse rows))))
         "currency place ordering does not depend on source catalog order")))
 
+(deftest synthetic-digit-name-order-matches-browser-localecompare
+  ;; Default localeCompare is lexical here, not numeric: "10" precedes "2".
+  (let [labels ["2 cafe" "A cafe" "10 cafe"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:digit-order:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["cafe" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        search-names (fn [ps rs]
+                       (mapv #(get % "name")
+                             (:results (view (assoc (catalog ps rs)
+                                                    :state {:tab "explore" :query "cafe"
+                                                            :category ""})))))]
+    (is (= ["10 cafe" "2 cafe" "A cafe"] (search-names places rows)))
+    (is (= (search-names places rows)
+           (search-names (vec (reverse places)) (vec (reverse rows))))
+        "digit-leading search names have canonical order independent of source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
