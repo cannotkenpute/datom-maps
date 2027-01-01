@@ -2105,6 +2105,40 @@
         (is (= canonical normalized)
             (str (pr-str group) " preserves exact order after query whitespace normalization"))))))
 
+(deftest canonical-equivalent-name-ties-remain-stable-at-result-cap
+  ;; Canonically equivalent spellings compare equal under browser localeCompare.
+  ;; Preserve their catalog order even when the ordered search window is capped.
+  (let [places (mapv (fn [i]
+                       {"id" (str "place:test:canonical-cap:" i)
+                        "name" (if (even? i) "Café tea" "Café tea")
+                        "lat" 0 "lon" 0
+                        "category_group" (if (even? i) "Food & Drink" "Shopping")})
+                     (range 170))
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        ids-for (fn [ps rs group]
+                  (mapv #(get % "id")
+                        (:results (view (assoc (catalog ps rs)
+                                               :state {:tab "explore" :query "tea"
+                                                       :category group})))))]
+    (doseq [[group stride offset] [["" 1 0]
+                                   ["Food & Drink" 2 0]
+                                   ["Shopping" 2 1]]]
+      (let [expected (mapv #(str "place:test:canonical-cap:" (+ offset (* stride %)))
+                           (range 80))]
+        (is (= expected (ids-for places rows group))
+            (str (pr-str group) " retains source order across equivalent names at cap"))
+        (let [reversed-expected (->> (range 169 -1 -1)
+                                     (filter #(or (= group "")
+                                                  (= group (if (even? %) "Food & Drink" "Shopping"))))
+                                     (take 80)
+                                     (mapv #(str "place:test:canonical-cap:" %)))]
+          (is (= reversed-expected
+                 (ids-for (vec (reverse places)) (vec (reverse rows)) group))
+              (str (pr-str group) " reverses only the stable equivalent-name tie")))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
