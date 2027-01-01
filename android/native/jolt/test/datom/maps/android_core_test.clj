@@ -2139,6 +2139,26 @@
                  (ids-for (vec (reverse places)) (vec (reverse rows)) group))
               (str (pr-str group) " reverses only the stable equivalent-name tie")))))))
 
+(deftest synthetic-currency-symbol-order-matches-browser-localecompare
+  ;; Keep the ICU order for previously unmapped currency symbols explicit;
+  ;; native fallback weights must remain distinct and source-order independent.
+  (let [labels ["A©B" "A®B" "A¤B" "A¢B" "A£B" "A¥B" "A₡B" "A₦B"
+                "A₩B" "A₪B" "A₫B" "A₭B" "A₮B" "A₱B" "A₲B" "A₴B"
+                "A₸B" "A₹B" "A₺B" "A₼B" "A₽B" "A₾B" "A₿B" "A™B"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:currency:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected labels]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "currency symbol ordering does not depend on source catalog order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
