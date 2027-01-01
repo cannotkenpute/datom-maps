@@ -2153,11 +2153,20 @@
         rows (mapv (fn [place]
                      ["" (get place "category_group") "" "" (get place "id")]) places)
         catalog (var-get #'datom.maps.android-core/catalog)
-        expected labels]
-    (is (= expected (:categories (catalog places rows))))
-    (is (= expected
+        view (var-get #'datom.maps.android-core/view)
+        search-names (fn [places rows]
+                       (mapv #(get % "name")
+                             (:results (view (assoc (catalog places rows)
+                                                    :state {:tab "explore" :query ""
+                                                            :category ""})))))]
+    (is (= labels (:categories (catalog places rows))))
+    (is (= labels
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
-        "currency symbol ordering does not depend on source catalog order")))
+        "currency category ordering does not depend on source catalog order")
+    (is (= labels (search-names places rows))
+        "place search uses the same currency-symbol collation as the browser")
+    (is (= labels (search-names (vec (reverse places)) (vec (reverse rows))))
+        "currency place ordering does not depend on source catalog order")))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
