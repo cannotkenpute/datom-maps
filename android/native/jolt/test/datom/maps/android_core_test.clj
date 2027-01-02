@@ -1410,6 +1410,33 @@
     (is (= (vec (reverse all)) reversed)
         "reversing catalog and index rows reverses the stable equal-key order")))
 
+(deftest canonical-equivalent-search-ties-survive-query-normalization
+  ;; Whitespace, case, and accent spelling must not alter the stable tie order
+  ;; emitted by indexed search or its category projections.
+  (let [places [{"id" "place:test:tie:z" "name" "Café" "lat" 0 "lon" 0
+                 "category_group" "Food & Drink"}
+                {"id" "place:test:tie:a" "name" "Café" "lat" 0 "lon" 0
+                 "category_group" "Shopping"}]
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        ids-for (fn [query group]
+                  (mapv #(get % "id")
+                        (:results (view (assoc (catalog places rows)
+                                               :state {:tab "explore" :query query
+                                                       :category group})))))]
+    (doseq [group ["" "Food & Drink" "Shopping"]]
+      (let [expected (ids-for "cafe" group)]
+        (is (= (if (= "" group)
+                 ["place:test:tie:z" "place:test:tie:a"]
+                 [(if (= group "Food & Drink") "place:test:tie:z" "place:test:tie:a")])
+               expected)
+            (str group " includes its stable canonical-equivalent tie"))
+        (doseq [query ["  CAFÉ  " "CAFÉ" "café"]]
+          (is (= expected (ids-for query group))
+              (str group " preserves tie order for normalized query " (pr-str query))))))))
+
 (deftest synthetic-name-ties-preserve-source-order-not-id-order
   ;; Stable web sorting leaves exact equal-name records in catalog order. Use
   ;; deliberately reverse-sorted IDs so an accidental ID tie-break is visible.
