@@ -36,6 +36,20 @@
     (is (some #(= sang-kee (:id %)) matches)))
   (is (= [] (:results (event "search" {:query "no such place zzzzzzz"})))))
 
+(deftest indexed-metadata-search-keeps-category-projection-order
+  ;; The browser search index includes category metadata beyond the visible name.
+  ;; This query only matches the indexed specialty/category terms, not the place name.
+  (is (= 0 (core/start places-path search-path)))
+  (let [initial-categories (:categories (event "start" {}))
+        expected ["place:overture:b12f7b15-3b92-43d7-8cec-1c613a68d0f6"]
+        searched (event "search" {:query "specialty_store cannabis_dispensary"})]
+    (is (= expected (ids (:results searched)))
+        "multiword search matches indexed category metadata and keeps exact result order")
+    (is (= initial-categories (:categories searched))
+        "search keeps the complete category-chip ordering")
+    (is (= expected (ids (:results (event "category" {:group "Shopping"}))))
+        "category projection preserves the metadata-search result order")))
+
 (deftest category-and-viewport
   (is (= 0 (core/start places-path search-path)))
   (let [food (event "category" {:group "Food & Drink"})
