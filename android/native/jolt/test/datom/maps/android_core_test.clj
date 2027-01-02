@@ -2279,6 +2279,34 @@
            (names-for (vec (reverse places)) (vec (reverse rows)) "Food & Drink"))
         "filtered punctuation order is independent of catalog source order")))
 
+(deftest mixed-punctuation-and-currency-order-survives-category-projection
+  ;; Exercise category projection with both punctuation and currency symbols
+  ;; in the renderer-facing search order.
+  (let [labels ["A£ cafe" "A-best cafe" "A¢ cafe" "A Cup cafe" "A|X cafe" "A¥ cafe"]
+        groups ["Shopping" "Food & Drink" "Shopping" "Food & Drink" "Food & Drink" "Shopping"]
+        places (mapv (fn [[i label group]]
+                       {"id" (str "place:test:mixed-variable:" i)
+                        "name" label "lat" 0 "lon" 0 "category_group" group})
+                     (map vector (range) labels groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        group-by-name (zipmap labels groups)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        names-for (fn [ps rs group]
+                    (mapv #(get % "name")
+                          (:results (view (assoc (catalog ps rs)
+                                                 :state {:tab "explore" :query "cafe"
+                                                         :category group})))))]
+    (let [all-names (names-for places rows "")
+          expected (filterv #(= "Food & Drink" (group-by-name %)) all-names)
+          filtered (names-for places rows "Food & Drink")]
+      (is (= expected filtered)
+          "category projection retains the mixed-symbol search order")
+      (is (= filtered
+             (names-for (vec (reverse places)) (vec (reverse rows)) "Food & Drink"))
+          "mixed-variable category projection is independent of catalog insertion order"))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
