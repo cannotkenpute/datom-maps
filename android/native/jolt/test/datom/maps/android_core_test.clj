@@ -2438,6 +2438,23 @@
     (is (= expected (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "combining-mark chip order is independent of catalog insertion order")))
 
+(deftest collation-equivalent-category-labels-preserve-source-order
+  ;; The web's stable sort keeps distinct category labels in first-seen order
+  ;; when localeCompare considers their composed/decomposed spellings equal.
+  (let [labels ["Café" "Cafe\u0301"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:equivalent-category:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)]
+    (is (= labels (:categories (catalog places rows)))
+        "equivalent category labels retain first-seen order")
+    (is (= (vec (reverse labels))
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "equivalent category labels follow reversed source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
