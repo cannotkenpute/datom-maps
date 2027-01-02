@@ -58,12 +58,17 @@
   (apply str (map #(if (Character/isUpperCase %) (char 2) (char 1)) s)))
 
 (defn- accent-key [s]
-  ;; ICU's default collation puts acute before grave, unlike code-point order.
+  ;; ICU's default collation orders common Latin accents independently of
+  ;; Unicode combining-mark code points (notably ring before diaeresis).
   (apply str
          (map (fn [c]
                 (case c
                   \u0301 (char 1)
                   \u0300 (char 2)
+                  \u0302 (char 3)
+                  \u030A (char 4)
+                  \u0308 (char 5)
+                  \u0303 (char 6)
                   c))
               (str/replace (decompose (str/lower-case s)) #"[^\p{M}]" ""))))
 

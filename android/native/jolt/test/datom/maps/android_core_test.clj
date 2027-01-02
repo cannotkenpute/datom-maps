@@ -1009,6 +1009,19 @@
     (is (= forward reversed)
         "accented category order does not depend on source catalog order")))
 
+(deftest latin-accent-secondary-order-matches-browser
+  ;; Captured from Node/browser default localeCompare. Combining-mark codepoint
+  ;; order puts diaeresis before ring, while ICU's secondary weights do the reverse.
+  (let [labels ["Å" "Ä" "Á" "À" "Â" "Ã" "A" "a"
+                "á" "à" "ä" "â" "ã" "A\u030A" "A\u0308"
+                "A\u0301" "A\u0300"]
+        name-key (var-get #'datom.maps.android-core/name-key)
+        expected ["a" "A" "á" "Á" "A\u0301" "à" "À" "A\u0300"
+                  "â" "Â" "Å" "A\u030A" "ä" "Ä" "A\u0308" "ã" "Ã"]]
+    (is (= expected (vec (sort-by name-key labels))))
+    (is (= (name-key "Å") (name-key "A\u030A"))
+        "composed and decomposed ring spellings remain collation-equivalent")))
+
 (deftest category-chip-order-survives-search-and-navigation-transitions
   ;; Chip order is catalog-derived, not dependent on the current result window,
   ;; query, or active tab. Keep the exact web-reference sequence through UI events.
