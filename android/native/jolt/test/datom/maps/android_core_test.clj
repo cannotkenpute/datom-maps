@@ -2508,6 +2508,35 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "equivalent category labels follow reversed source order")))
 
+(deftest sharp-s-case-and-accent-search-order-matches-browser-localecompare
+  ;; Captured from the source runtime's default localeCompare. Extend the sharp-S
+  ;; fixture across case and accent weights, then verify category projection too.
+  (let [labels ["ß cafe" "ss cafe" "ẞ cafe" "SS cafe" "sS cafe" "ẞ Café" "ss Café"]
+        groups ["Shopping" "Food & Drink" "Shopping" "Food & Drink"
+                "Shopping" "Food & Drink" "Shopping"]
+        places (mapv (fn [[i label group]]
+                       {"id" (str "place:test:sharp-s-case:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" group})
+                     (map vector (range) labels groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        names-for (fn [ps rs group]
+                    (mapv #(get % "name")
+                          (:results (view (assoc (catalog ps rs)
+                                                 :state {:tab "explore" :query "cafe"
+                                                         :category group})))))]
+    (is (= ["ss cafe" "sS cafe" "SS cafe" "ss Café" "ß cafe" "ẞ cafe" "ẞ Café"]
+           (names-for places rows ""))
+        "search follows browser sharp-S expansion, accent, and case ordering")
+    (is (= ["ss cafe" "SS cafe" "ẞ Café"]
+           (names-for places rows "Food & Drink"))
+        "category projection preserves the combined collation ordering")
+    (is (= (names-for places rows "")
+           (names-for (vec (reverse places)) (vec (reverse rows)) ""))
+        "distinct sharp-S collation weights do not depend on source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
