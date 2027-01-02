@@ -2301,6 +2301,9 @@
     (let [all-names (names-for places rows "")
           expected (filterv #(= "Food & Drink" (group-by-name %)) all-names)
           filtered (names-for places rows "Food & Drink")]
+      (is (= ["A Cup cafe" "A-best cafe" "A|X cafe" "A¢ cafe" "A£ cafe" "A¥ cafe"]
+             all-names)
+          "mixed-symbol search ordering matches the captured browser localeCompare oracle")
       (is (= expected filtered)
           "category projection retains the mixed-symbol search order")
       (is (= filtered
