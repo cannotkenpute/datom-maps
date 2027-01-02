@@ -2357,6 +2357,23 @@
     (is (= expected (names-for (vec (reverse places)) (vec (reverse rows))))
         "accent and case ordering is independent of catalog insertion order")))
 
+(deftest accent-and-case-category-order-matches-browser-localecompare
+  ;; Category chips use the same accent-secondary, case-tertiary ordering as
+  ;; place names, regardless of source catalog order.
+  (let [labels ["cafe" "Café" "Cafe" "café" "CAFÉ" "cafè"]
+        expected ["cafe" "Cafe" "café" "Café" "CAFÉ" "cafè"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:accent-category:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "accent and case chip order is independent of catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
