@@ -2310,6 +2310,30 @@
              (names-for (vec (reverse places)) (vec (reverse rows)) "Food & Drink"))
           "mixed-variable category projection is independent of catalog insertion order"))))
 
+(deftest leading-and-trailing-punctuation-search-order-matches-browser
+  ;; Browser localeCompare treats punctuation at either edge as a real
+  ;; collation weight: leading space precedes hyphen, and the bare name precedes
+  ;; trailing space/hyphen. Keep both search and category-chip projections pinned.
+  (let [labels ["-Tea" " Tea" "Tea" "Tea-" "Tea "]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:edge-punctuation:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        expected [" Tea" "-Tea" "Tea" "Tea " "Tea-"]
+        names-for (fn [ps rs]
+                    (mapv #(get % "name")
+                          (:results (view (assoc (catalog ps rs)
+                                                 :state {:tab "explore" :query "tea"
+                                                         :category ""})))))]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected (names-for places rows)))
+    (is (= expected (names-for (vec (reverse places)) (vec (reverse rows))))
+        "edge punctuation ordering is independent of source catalog order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
