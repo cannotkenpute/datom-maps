@@ -1531,6 +1531,28 @@
     (is (= ["A" composed decomposed] (vec (sort-by name-key labels)))
         "collation-equivalent spellings retain their input order")))
 
+(deftest canonical-equivalent-category-labels-retain-source-order
+  ;; Distinct category strings can be collation-equivalent even though they
+  ;; remain distinct labels. The stable sort must use source order as the final
+  ;; tie-break, not raw spelling or an ID; reversing the source reverses the tie.
+  (let [labels ["Å" "Å"]
+        make-place (fn [i group]
+                     {"id" (str "place:test:category-equivalent:" i) "name" group
+                      "lat" 0 "lon" 0 "category_group" group})
+        places (mapv (fn [[i label]] (make-place i label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                    ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        name-key (var-get #'datom.maps.android-core/name-key)
+        forward (:categories (catalog places rows))
+        reversed (:categories (catalog (vec (reverse places)) (vec (reverse rows))))]
+    (is (= (name-key "Å") (name-key "Å"))
+        "composed and decomposed category labels have equal collation keys")
+    (is (= labels forward) "equal-key category labels retain source order")
+    (is (= (vec (reverse labels)) reversed)
+        "reversing source rows reverses only the stable equal-key tie")))
+
 (deftest synthetic-category-extended-punctuation-order-matches-browser
   ;; Captured from the browser's default String.localeCompare. Keep punctuation
   ;; weights distinct: otherwise symbols sharing the fallback weight retain
