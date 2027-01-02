@@ -57,11 +57,21 @@
 (defn- case-key [s]
   (apply str (map #(if (Character/isUpperCase %) (char 2) (char 1)) s)))
 
+(defn- accent-key [s]
+  ;; ICU's default collation puts acute before grave, unlike code-point order.
+  (apply str
+         (map (fn [c]
+                (case c
+                  \u0301 (char 1)
+                  \u0300 (char 2)
+                  c))
+              (str/replace (decompose (str/lower-case s)) #"[^\p{M}]" ""))))
+
 (defn- name-key [s]
   ;; Compare accent weights before case weights, matching default localeCompare
   ;; (accent is secondary, case is tertiary).
   [(primary-key s)
-   (str/replace (decompose (str/lower-case s)) #"[^\p{M}]" "")
+   (accent-key s)
    (case-key (decompose s))])
 
 (defn- place-valid? [{:strs [id name lat lon category_group] :as place}]

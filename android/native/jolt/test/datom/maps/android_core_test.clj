@@ -2334,6 +2334,29 @@
     (is (= expected (names-for (vec (reverse places)) (vec (reverse rows))))
         "edge punctuation ordering is independent of source catalog order")))
 
+(deftest accent-and-case-search-order-matches-browser-localecompare
+  ;; Captured from the source runtime's default localeCompare: accent weights
+  ;; are evaluated before tertiary case weights, with stable ties preserved.
+  (let [labels ["cafe" "Café" "Cafe" "café" "CAFÉ" "cafè"]
+        expected ["cafe" "Cafe" "café" "Café" "CAFÉ" "cafè"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:accent-case:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["cafe" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        names-for (fn [ps rs]
+                    (mapv #(get % "name")
+                          (:results (view (assoc (catalog ps rs)
+                                                 :state {:tab "explore" :query "cafe"
+                                                         :category ""})))))]
+    (is (= expected (names-for places rows))
+        "search order matches accent-secondary, case-tertiary browser collation")
+    (is (= expected (names-for (vec (reverse places)) (vec (reverse rows))))
+        "accent and case ordering is independent of catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
