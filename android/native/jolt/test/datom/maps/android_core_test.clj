@@ -2417,6 +2417,27 @@
         name-key (var-get #'datom.maps.android-core/name-key)]
     (is (= expected (vec (sort-by name-key labels))))))
 
+(deftest extended-latin-combining-mark-category-order-matches-browser
+  ;; Exercise the captured combining-mark order through the public category
+  ;; projection as well as the direct name-key fixture above.
+  (let [labels ["A\u0301" "A\u0300" "A\u0302" "A\u0303" "A\u0304"
+                "A\u0306" "A\u0307" "A\u0308" "A\u030A" "A\u030B"
+                "A\u030C" "A\u0327" "A\u0328" "A\u0323" "A\u0331"]
+        expected ["A\u0301" "A\u0300" "A\u0306" "A\u0302" "A\u030C"
+                  "A\u030A" "A\u0308" "A\u030B" "A\u0303" "A\u0307"
+                  "A\u0327" "A\u0328" "A\u0304" "A\u0323" "A\u0331"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:combining-category:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)]
+    (is (= expected (:categories (catalog places rows)))
+        "combining-mark category chips match the captured browser collation")
+    (is (= expected (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "combining-mark chip order is independent of catalog insertion order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
