@@ -2230,6 +2230,29 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "digit-led category labels have canonical order independent of source order")))
 
+(deftest digit-leading-search-order-survives-category-projection
+  ;; Combine the lexical digit-leading localeCompare boundary with category
+  ;; filtering: the visible chip result must be an ordered projection, not a
+  ;; newly sorted subset.
+  (let [labels ["2 cafe" "A cafe" "10 cafe"]
+        groups ["Shopping" "Food & Drink" "Food & Drink"]
+        places (mapv (fn [[i label group]]
+                       {"id" (str "place:test:digit-projection:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" group})
+                     (map vector (range) labels groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results-for (fn [group]
+                      (mapv #(get % "name")
+                            (:results (view (assoc (catalog places rows)
+                                                   :state {:tab "explore" :query "cafe"
+                                                           :category group})))))]
+    (is (= ["10 cafe" "2 cafe" "A cafe"] (results-for "")))
+    (is (= ["10 cafe" "A cafe"] (results-for "Food & Drink"))
+        "category projection preserves lexical digit-leading search order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
