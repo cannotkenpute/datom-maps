@@ -2644,7 +2644,18 @@
         "ligature order is independent of catalog source order")
     (is (= (names-for places rows "Shopping")
            (names-for (vec (reverse places)) (vec (reverse rows)) "Shopping"))
-        "category filtering retains ligature ordering after catalog reversal")))
+        "category filtering retains ligature ordering after catalog reversal")
+    ;; Search normalization (trim/case/accent folding) must not disturb the
+    ;; name-collation tie-break that orders plain spellings before ligatures.
+    (doseq [query ["tea" "  TEA  " "TÉA"]
+            group ["" "Food & Drink" "Shopping"]]
+      (is (= (names-for places rows group)
+             (mapv #(get % "name")
+                   (:results (view (assoc (catalog places rows)
+                                          :state {:tab "explore" :query query
+                                                  :category group})))))
+          (str (pr-str query) " preserves " (pr-str group)
+               " ligature search ordering")))))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
