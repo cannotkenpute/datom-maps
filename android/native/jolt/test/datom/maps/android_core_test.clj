@@ -2253,6 +2253,32 @@
     (is (= ["10 cafe" "A cafe"] (results-for "Food & Drink"))
         "category projection preserves lexical digit-leading search order")))
 
+(deftest punctuation-search-order-survives-category-projection
+  ;; The browser's punctuation-sensitive name collation must remain intact
+  ;; when a category filters a query result, including after source reversal.
+  (let [labels ["A-best cafe" "A|X cafe" "A Cup Of Tea cafe" "Abacus cafe"]
+        groups ["Shopping" "Food & Drink" "Food & Drink" "Shopping"]
+        places (mapv (fn [[i label group]]
+                       {"id" (str "place:test:punctuation-projection:" i)
+                        "name" label "lat" 0 "lon" 0 "category_group" group})
+                     (map vector (range) labels groups))
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        names-for (fn [ps rs group]
+                    (mapv #(get % "name")
+                          (:results (view (assoc (catalog ps rs)
+                                                 :state {:tab "explore" :query "cafe"
+                                                         :category group})))))]
+    (is (= ["A Cup Of Tea cafe" "A-best cafe" "A|X cafe" "Abacus cafe"]
+           (names-for places rows "")))
+    (is (= ["A Cup Of Tea cafe" "A|X cafe"]
+           (names-for places rows "Food & Drink")))
+    (is (= (names-for places rows "Food & Drink")
+           (names-for (vec (reverse places)) (vec (reverse rows)) "Food & Drink"))
+        "filtered punctuation order is independent of catalog source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
