@@ -926,6 +926,23 @@
     (is (= forward reversed)
         "category order does not depend on source catalog order")))
 
+(deftest synthetic-category-case-order-matches-browser-collation
+  ;; Browser default localeCompare places lowercase before uppercase at the
+  ;; tertiary collation level, with accent differences still secondary.
+  (let [make-place (fn [id group]
+                     {"id" id "name" group "lat" 0 "lon" 0 "category_group" group})
+        labels ["CAFE" "Café" "Cafe" "cafe" "Café Shop" "Food & Drink"]
+        places (mapv (fn [[i label]] (make-place (str "place:test:case:" i) label))
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                    ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        forward (:categories (catalog places rows))
+        reversed (:categories (catalog (vec (reverse places)) (vec (reverse rows))))]
+    (is (= ["Food & Drink" "cafe" "Cafe" "CAFE" "Café" "Café Shop"] forward))
+    (is (= forward reversed)
+        "case and accent ordering does not depend on source catalog order")))
+
 (deftest synthetic-category-supplementary-symbol-order-is-stable
   ;; Supplementary-plane symbols must remain distinct sort weights, not collapse
   ;; to one sentinel when represented as UTF-16 surrogate pairs in the runtime.
