@@ -2257,6 +2257,28 @@
            (search-names (vec (reverse places)) (vec (reverse rows))))
         "digit-leading search names have canonical order independent of source order")))
 
+(deftest synthetic-sharp-s-search-order-matches-browser-localecompare
+  ;; ICU expands sharp-s at a different collation level than plain `ss`;
+  ;; preserve the browser order and prove catalog insertion order cannot mask it.
+  (let [labels ["ß cafe" "ss cafe"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:sharp-s:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["cafe" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        search-names (fn [ps rs]
+                       (mapv #(get % "name")
+                             (:results (view (assoc (catalog ps rs)
+                                                    :state {:tab "explore" :query "cafe"
+                                                            :category ""})))))]
+    (is (= ["ss cafe" "ß cafe"] (search-names places rows)))
+    (is (= ["ss cafe" "ß cafe"]
+           (search-names (vec (reverse places)) (vec (reverse rows))))
+        "sharp-s search order is stable across catalog insertion order")))
+
 (deftest synthetic-digit-category-order-matches-browser-localecompare
   ;; Category labels use the same lexical (not numeric) collation after curated
   ;; groups: "10" precedes "2", and source order must not affect the chips.
