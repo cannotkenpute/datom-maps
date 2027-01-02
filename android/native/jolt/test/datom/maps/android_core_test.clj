@@ -2615,27 +2615,36 @@
 (deftest latin-ligature-search-order-matches-browser-collation
   ;; Browser collation expands common Latin ligatures at the primary level.
   ;; Keep the search projection aligned with ordinary spellings and verify that
-  ;; reversing catalog input cannot make a ligature a stable-sort tie.
+  ;; category filtering preserves that order, even when catalog input reverses.
   (let [labels ["ﬀ tea" "ff tea" "ﬁ tea" "fi tea" "ﬂ tea" "fl tea"]
-        places (mapv (fn [[i label]]
+        groups ["Shopping" "Food & Drink" "Shopping" "Food & Drink"
+                "Shopping" "Food & Drink"]
+        places (mapv (fn [[i label group]]
                        {"id" (str "place:test:latin-ligature:" i) "name" label
-                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
-                     (map-indexed vector labels))
+                        "lat" 0 "lon" 0 "category_group" group})
+                     (map vector (range) labels groups))
         rows (mapv (fn [place]
-                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+                     ["tea" (get place "category_group") "" "" (get place "id")]) places)
         catalog (var-get #'datom.maps.android-core/catalog)
         view (var-get #'datom.maps.android-core/view)
-        names-for (fn [ps rs]
+        names-for (fn [ps rs group]
                     (mapv #(get % "name")
                           (:results (view (assoc (catalog ps rs)
                                                  :state {:tab "explore" :query "tea"
-                                                         :category ""})))))]
+                                                         :category group})))))]
     (is (= ["ff tea" "ﬀ tea" "fi tea" "ﬁ tea" "fl tea" "ﬂ tea"]
-           (names-for places rows))
+           (names-for places rows ""))
         "Latin ligature expansions follow browser collation order")
-    (is (= (names-for places rows)
-           (names-for (vec (reverse places)) (vec (reverse rows))))
-        "ligature order is independent of catalog source order")))
+    (is (= ["ff tea" "fi tea" "fl tea"] (names-for places rows "Food & Drink"))
+        "category projection keeps plain-spelling entries in canonical order")
+    (is (= ["ﬀ tea" "ﬁ tea" "ﬂ tea"] (names-for places rows "Shopping"))
+        "category projection keeps ligature entries in canonical order")
+    (is (= (names-for places rows "")
+           (names-for (vec (reverse places)) (vec (reverse rows)) ""))
+        "ligature order is independent of catalog source order")
+    (is (= (names-for places rows "Shopping")
+           (names-for (vec (reverse places)) (vec (reverse rows)) "Shopping"))
+        "category filtering retains ligature ordering after catalog reversal")))
 
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
