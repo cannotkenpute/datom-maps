@@ -51,8 +51,14 @@
     ;; unlike the browser's localeCompare ordering.
     :else c))
 
+(defn- expand-ligatures [s]
+  (-> s
+      (str/replace "ﬀ" "ff")
+      (str/replace "ﬁ" "fi")
+      (str/replace "ﬂ" "fl")))
+
 (defn- primary-key [s]
-  (apply str (map primary-char (unaccent (str/lower-case s)))))
+  (apply str (map primary-char (unaccent (expand-ligatures (str/lower-case s))))))
 
 (defn- case-key [s]
   (apply str (map #(if (Character/isUpperCase %) (char 2) (char 1)) s)))
@@ -83,10 +89,12 @@
 
 (defn- name-key [s]
   ;; Compare accent weights before case weights, matching default localeCompare
-  ;; (accent is secondary, case is tertiary).
+  ;; (accent is secondary, case is tertiary). For primary-equivalent Latin
+  ;; ligature expansions, the browser sorts the plain spelling first.
   [(primary-key s)
    (accent-key s)
-   (case-key (decompose s))])
+   (case-key (expand-ligatures (decompose s)))
+   (if (re-find #"[ﬀﬁﬂ]" s) 1 0)])
 
 (defn- place-valid? [{:strs [id name lat lon category_group] :as place}]
   (and (map? place) (string? id) (not (empty? id)) (string? name)

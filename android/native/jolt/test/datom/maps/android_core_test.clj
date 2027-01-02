@@ -2612,6 +2612,31 @@
            (names-for (vec (reverse places)) (vec (reverse rows)) ""))
         "distinct sharp-S collation weights do not depend on source order")))
 
+(deftest latin-ligature-search-order-matches-browser-collation
+  ;; Browser collation expands common Latin ligatures at the primary level.
+  ;; Keep the search projection aligned with ordinary spellings and verify that
+  ;; reversing catalog input cannot make a ligature a stable-sort tie.
+  (let [labels ["ﬀ tea" "ff tea" "ﬁ tea" "fi tea" "ﬂ tea" "fl tea"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:latin-ligature:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" "Food & Drink"})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["tea" "Food & Drink" "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        names-for (fn [ps rs]
+                    (mapv #(get % "name")
+                          (:results (view (assoc (catalog ps rs)
+                                                 :state {:tab "explore" :query "tea"
+                                                         :category ""})))))]
+    (is (= ["ff tea" "ﬀ tea" "fi tea" "ﬁ tea" "fl tea" "ﬂ tea"]
+           (names-for places rows))
+        "Latin ligature expansions follow browser collation order")
+    (is (= (names-for places rows)
+           (names-for (vec (reverse places)) (vec (reverse rows))))
+        "ligature order is independent of catalog source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
