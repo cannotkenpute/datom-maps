@@ -2387,6 +2387,19 @@
            (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
         "accent and case chip order is independent of catalog insertion order")))
 
+(deftest extended-latin-combining-mark-order-matches-browser
+  ;; Captured from Node's default localeCompare. Keep this representative Latin
+  ;; secondary-weight sequence explicit so unhandled marks cannot silently fall
+  ;; back to Unicode code-point order.
+  (let [labels ["A\u0301" "A\u0300" "A\u0302" "A\u0303" "A\u0304"
+                "A\u0306" "A\u0307" "A\u0308" "A\u030A" "A\u030B"
+                "A\u030C" "A\u0327" "A\u0328" "A\u0323" "A\u0331"]
+        expected ["A\u0301" "A\u0300" "A\u0306" "A\u0302" "A\u030C"
+                  "A\u030A" "A\u0308" "A\u030B" "A\u0303" "A\u0307"
+                  "A\u0327" "A\u0328" "A\u0304" "A\u0323" "A\u0331"]
+        name-key (var-get #'datom.maps.android-core/name-key)]
+    (is (= expected (vec (sort-by name-key labels))))))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
