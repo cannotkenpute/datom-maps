@@ -2213,6 +2213,23 @@
            (search-names (vec (reverse places)) (vec (reverse rows))))
         "digit-leading search names have canonical order independent of source order")))
 
+(deftest synthetic-digit-category-order-matches-browser-localecompare
+  ;; Category labels use the same lexical (not numeric) collation after curated
+  ;; groups: "10" precedes "2", and source order must not affect the chips.
+  (let [labels ["2 Cafe" "A Cafe" "Food & Drink" "10 Cafe"]
+        places (mapv (fn [[i label]]
+                       {"id" (str "place:test:digit-category:" i) "name" label
+                        "lat" 0 "lon" 0 "category_group" label})
+                     (map-indexed vector labels))
+        rows (mapv (fn [place]
+                     ["" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        expected ["Food & Drink" "10 Cafe" "2 Cafe" "A Cafe"]]
+    (is (= expected (:categories (catalog places rows))))
+    (is (= expected
+           (:categories (catalog (vec (reverse places)) (vec (reverse rows)))))
+        "digit-led category labels have canonical order independent of source order")))
+
 (defn -main [& _]
   (let [{:keys [fail error]} (run-tests 'datom.maps.android-core-test)]
     (System/exit (if (zero? (+ fail error)) 0 1))))
