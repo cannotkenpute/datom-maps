@@ -1384,6 +1384,32 @@
               (str (pr-str group) " preserves the canonical category ordering for "
                    (pr-str query))))))))
 
+(deftest equal-key-indexed-search-and-category-projections-keep-source-order
+  ;; Search rows can be assembled independently of catalog iteration. Equal
+  ;; locale keys must still preserve the catalog's stable order in both paths.
+  (let [places [{"id" "place:test:tie:z" "name" "Café" "lat" 0 "lon" 0
+                 "category_group" "Food & Drink"}
+                {"id" "place:test:tie:a" "name" "Café" "lat" 0 "lon" 0
+                 "category_group" "Shopping"}]
+        rows (mapv (fn [place]
+                     ["cafe" (get place "category_group") "" "" (get place "id")]) places)
+        catalog (var-get #'datom.maps.android-core/catalog)
+        view (var-get #'datom.maps.android-core/view)
+        results-for (fn [ps rs group]
+                      (:results (view (assoc (catalog ps rs)
+                                             :state {:tab "explore" :query "cafe"
+                                                     :category group}))))
+        all (mapv #(get % "id") (results-for places rows ""))
+        food (mapv #(get % "id") (results-for places rows "Food & Drink"))
+        reversed (mapv #(get % "id")
+                       (results-for (vec (reverse places)) (vec (reverse rows)) ""))]
+    (is (= ["place:test:tie:z" "place:test:tie:a"] all)
+        "indexed search keeps canonical-equivalent names stable in source order")
+    (is (= ["place:test:tie:z"] food)
+        "category projection preserves the equal-key search subsequence")
+    (is (= (vec (reverse all)) reversed)
+        "reversing catalog and index rows reverses the stable equal-key order")))
+
 (deftest synthetic-name-ties-preserve-source-order-not-id-order
   ;; Stable web sorting leaves exact equal-name records in catalog order. Use
   ;; deliberately reverse-sorted IDs so an accidental ID tie-break is visible.
